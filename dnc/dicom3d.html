@@ -1,0 +1,4324 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>DICOMobile Viewer Pro - Fusion</title>
+    
+    <!-- 1. BIBLIOTECAS ESSENCIAIS (Do App2) -->
+    <script src="https://unpkg.com/hammerjs@2.0.8/hammer.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script> 
+    <script src="https://unpkg.com/dicom-parser@1.8.13/dist/dicomParser.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-core@2.6.1/dist/cornerstone.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-math@0.1.9/dist/cornerstoneMath.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-wado-image-loader@3.3.1/dist/cornerstoneWADOImageLoader.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-tools@4.22.1/dist/cornerstoneTools.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://unpkg.com/vtk.js@25.16.0/vtk.js"></script>
+    <script src="https://unpkg.com/vtk.js@8.3.3/dist/vtk.js"></script>
+
+    <style>
+    /* --- 2. ESTILO VISUAL (Do App1 - Tema Deep Teal) --- */
+    :root {
+        --bg-app: #050505;
+        --sidebar-bg: #0b0c10;
+        --header-bg: #101216;
+        --border-color: #1f2833;
+        --glass-border: rgba(255, 255, 255, 0.08);
+        --primary: #00f2ff;
+        --primary-dim: rgba(0, 242, 255, 0.15);
+        --text-main: #c5c6c7;
+    }
+
+    body { 
+        margin: 0; padding: 0; background: var(--bg-app); 
+        font-family: 'Segoe UI', 'Roboto', Helvetica, sans-serif; 
+        color: var(--text-main);
+        height: 100vh; width: 100vw; overflow: hidden;
+        user-select: none;
+    }
+
+    .app-container { display: flex; width: 100vw; height: 100vh; flex-direction: row; }
+
+    /* Barra Lateral */
+    .left-toolbar {
+        width: 90px; height: 100%; background: var(--sidebar-bg);
+        border-right: 1px solid var(--border-color);
+        display: flex; flex-direction: column; align-items: center;
+        padding: 15px 0; gap: 15px; overflow-y: auto; z-index: 100;
+        box-shadow: 5px 0 20px rgba(0,0,0,0.5);
+    }
+
+    .tool-btn {
+        width: 70px; height: 70px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 12px;
+        border: 1px solid var(--glass-border);
+        color: #88929b; font-size: 10px; font-weight: 600; text-transform: uppercase;
+        cursor: pointer; transition: all 0.2s; position: relative;
+    }
+    .tool-btn i { font-size: 24px; margin-bottom: 5px; font-style: normal; color: #ccc; }
+    .tool-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; transform: scale(1.05); }
+    .tool-btn.active-tool {
+        background: var(--primary-dim); border-color: var(--primary);
+        color: var(--primary); box-shadow: 0 0 15px rgba(0, 242, 255, 0.2);
+    }
+    .tool-btn.active-tool i { color: #fff; transform: scale(1.1); }
+    
+    .select-wrapper select, .select-wrapper input[type="color"] {
+        position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+
+    /* Conteúdo Principal */
+    .main-content { flex: 1; display: flex; flex-direction: column; height: 100%; position: relative; background: #000; }
+
+    /* Header */
+    .top-header {
+        height: 60px; background: var(--header-bg);
+        border-bottom: 1px solid var(--border-color);
+        display: flex; align-items: center; padding: 0 10px; gap: 5px; z-index: 50;
+    }
+    .top-btn {
+        flex: 1; height: 44px;
+        background: linear-gradient(180deg, #1e2228, #16191d);
+        border: 1px solid #2c3e50; border-radius: 6px;
+        color: #bdc3c7; font-size: 11px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        cursor: pointer; transition: all 0.2s; white-space: nowrap;
+    }
+    .top-btn svg { width: 18px; height: 18px; fill: #7f8c8d; }
+    .top-btn:hover { background: #252b33; color: #fff; border-color: #555; }
+    .top-btn.active-plane { background: rgba(0, 242, 255, 0.1); border-color: var(--primary); color: var(--primary); }
+    .top-btn.active-plane svg { fill: var(--primary); }
+    
+    /* Botão MPR Ativo */
+    .top-btn.active-mpr {
+        background: rgba(108, 92, 231, 0.2); box-shadow: inset 0 0 10px #6c5ce7; color: #fff; border-color: #6c5ce7;
+    }
+
+    #btnOpen { background: linear-gradient(135deg, #0984e3, #00cec9); border:none; color:#fff; }
+    #btnOpen svg { fill: #fff; }
+
+    /* Slider Rotação */
+    .rotation-wrapper {
+        flex: 1; max-width: 140px; height: 44px;
+        background: #080808; border: 0px solid #333; border-radius: 6px;
+        display: flex; align-items: center; justify-content: center; padding: 0 5px;
+    }
+  input[type=range].modern-slider { 
+        -webkit-appearance: none; 
+        width: 100%; 
+        background: transparent; 
+        margin: 0;
+        cursor: pointer; 
+        
+        /* Variável que será atualizada pelo JS (Começa em 0%) */
+        --value: 0%; 
+    }
+
+    input[type=range].modern-slider:disabled {
+        cursor: default; 
+        opacity: 0.3;
+        /* Remove o preenchimento colorido quando desabilitado */
+        --value: 0% !important; 
+    }
+
+    /* O TRILHO (AGORA COM GRADIENTE DINÂMICO) */
+    input[type=range].modern-slider::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 4px;
+        border-radius: 2px;
+        
+        /* O TRUQUE DO PREENCHIMENTO:
+           Cria um gradiente que vai da Cor Primária até a posição da bolinha (--value),
+           e depois fica Cinza Escuro (#333) até o final.
+        */
+        background: linear-gradient(to right, 
+            var(--primary) 0%, 
+            var(--primary) var(--value), 
+            #333 var(--value), 
+            #333 100%
+        );
+    }
+
+    /* A BOLINHA (MANTIDA IGUAL AO ANTERIOR) */
+    input[type=range].modern-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        height: 16px; 
+        width: 16px;
+        border-radius: 50%;
+        background: var(--primary);
+        margin-top: -6px; /* Centralização: (4 - 20) / 2 */
+        box-shadow: 0 0 6px rgba(0, 255, 247, 0.8);
+        transition: transform 0.1s ease, background 0.2s;
+    }
+
+    input[type=range].modern-slider:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.2);
+        background: #fff;
+        box-shadow: 0 0 10px var(--primary);
+    }
+
+    
+
+    /* Viewer */
+    #dicomImage {
+        width: 100%; height: calc(100vh - 60px); position: relative; background: #000; outline: none;
+    }
+    .view-oblique-mode { padding-left: 200px !important; box-sizing: border-box; transition: padding-left 0.3s ease; }
+
+    /* Painéis Flutuantes */
+    .overlay-controls { position: absolute; top: 20px; left: 20px; z-index: 20; display: flex; flex-direction: column; gap: 10px; }
+    .thickness-panel, .image-adjust-panel {
+        background: #5c5c5c; border: 1px solid #333; padding: 6px 12px;
+        border-radius: 12px; color: #fff; display: flex; align-items: center; gap: 10px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+    }
+    .thickness-btn { background:none; border:none; color:#fff; cursor:pointer; font-weight:bold; font-size:14px; }
+    .msg-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: #fff; pointer-events: none; }
+
+    /* MPR Grid */
+    #mprWorkstation {
+        display: none; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+        gap: 2px; padding: 2px; box-sizing: border-box; height: calc(100vh - 60px); background: #000; flex: 1;
+    }
+    .mpr-viewport { position: relative; background: #0b0b0b; border: 1px solid #333; display: flex; flex-direction: column; overflow: hidden; }
+    .mpr-canvas-container { flex: 1; width: 100%; height: 100%; }
+    .mpr-label { position: absolute; top: 10px; left: 10px; z-index: 10; font-size: 14px; font-weight: 800; padding: 4px 8px; border-radius: 4px; backdrop-filter: blur(4px); pointer-events: none; }
+    #mprAxialWrapper { border-top: 3px solid #ff4757; } .lbl-axial { color: #ff4757; background: rgba(0,0,0,0.6); }
+    #mprSagittalWrapper { border-top: 3px solid #2ed573; } .lbl-sagittal { color: #2ed573; background: rgba(0,0,0,0.6); }
+    #mprCoronalWrapper { border-top: 3px solid #1e90ff; } .lbl-coronal { color: #1e90ff; background: rgba(0,0,0,0.6); }
+    #mprInfoPanel { background: #0e0e0e; border: 1px solid #333; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #666; }
+
+    /* Extras (Scout, Scroll, Modal, VR) */
+    #scoutContainer { display: none; position: absolute; bottom: 20px; right: 20px; z-index: 20; flex-direction: row; gap: 10px; align-items: flex-end; }
+    #scoutWrapper { width: 180px; height: 180px; background: #000; border: 1px solid var(--primary); }
+    #scoutCanvas { width: 100%; height: 100%; object-fit: contain; }
+    .scout-slider-wrapper { width: 25px; height: 180px; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; border: 1px solid #333; }
+    .vertical-slider { -webkit-appearance: none; width: 150px; height: 4px; transform: rotate(-90deg); background: #444; }
+
+    #splashScreen { position: fixed; top:0; left:0; width:100%; height:100%; background: #000; z-index: 9999; display: flex; align-items: center; justify-content: center; transition: opacity 0.8s ease; }
+    #errorLog { position: fixed; top: 0; right: 0; background: rgba(200,0,0,0.9); color: white; padding: 15px; font-size: 12px; display: none; z-index: 10000; }
+    
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 9999; backdrop-filter: blur(5px); }
+    .modal-content { background: #111; margin: 3% auto; width: 95%; height: 90%; padding: 0; border: 1px solid #333; border-radius: 12px; color: #ddd; display: flex; flex-direction: column; }
+    .modal-header { padding: 15px 20px; border-bottom: 1px solid #333; background: #161616; display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { flex: 1; overflow: auto; padding: 0; }
+    #metaTable table { width: 100%; border-collapse: collapse; font-family: sans-serif; font-size: 12px; }
+    #metaTable th { text-align: left; background: #222; color: var(--primary); padding: 10px; position: sticky; top: 0; }
+    #metaTable td { border-bottom: 1px solid #222; padding: 8px 10px; word-break: break-all; }
+
+    .vr-btn { background: rgba(20,20,20,0.8); border: 1px solid #555; border-radius: 6px; padding: 8px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; cursor: pointer; color: #ccc; }
+    .vr-btn:hover { background: #333; color: #fff; }
+    .lbl { display:block; font-size:9px; color:#aaa; margin-bottom:4px; font-weight:700; }
+
+    /* --- HEADER E CONTAINER --- */
+    .top-header {
+        height: 80px; /* Um pouco mais alto para acomodar o relevo */
+        background: #000000;
+        border-bottom: 1px solid #1f1f1f;
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
+        gap: 15px;
+        z-index: 50;
+    }
+
+    /* --- A BARRA GIGANTE (O Trilho Cinza) --- */
+    .segmented-control {
+        position: relative;
+        display: flex;
+        align-items: center;
+        /* Cinza claro no contexto dark (um chumbo iluminado) para destacar do fundo preto */
+        background-color: #2c2c2e; 
+        padding: 5px; /* Espaço entre o trilho e a pílula verde */
+        border-radius: 26px; /* Arredondamento do trilho */
+        
+        /* EFEITO DE BURACO PROFUNDO (Inner Shadow) */
+        box-shadow: 
+            inset 0px 3px 8px rgba(0, 0, 0, 0.8),    /* Sombra pesada no topo interno */
+            inset 0px -1px 1px rgba(255, 255, 255, 0.08), /* Luz sutil na borda inferior */
+            0 1px 2px rgba(255,255,255,0.05); /* Borda externa sutil */
+            
+        height: 50px; /* Altura total da barra */
+        width: fit-content;
+    }
+
+    /* --- A PÍLULA VERDE 3D (O Cursor que se move) --- */
+    /* Esta div viaja por trás dos textos */
+    .glider {
+        position: absolute;
+        top: 10px;
+        left: 5px;
+        height: 40px; /* Altura da pílula (Barra 50px - 5px pad top - 5px pad bottom) */
+        border-radius: 26px;
+        background: linear-gradient(180deg, #3aff66 0%, #00c438 100%); /* Gradiente Apple Green */
+        
+        /* O EFEITO DE RELEVO SOFISTICADO (Vidro/Geleia) */
+        box-shadow: 
+            inset 0px 1px 0px rgba(255, 255, 255, 0.6),  /* Brilho intenso no topo (borda de vidro) */
+            inset 0px -3px 5px rgba(0, 0, 0, 0.1),       /* Sombra interna na base para dar volume */
+            0px 4px 8px rgba(0, 0, 0, 0.5),              /* Sombra projetada no chão (levita a pílula) */
+            0px 1px 3px rgba(0, 255, 80, 0.3);           /* Glow verde sutil */
+            
+        transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); /* Movimento elástico */
+        z-index: 1;
+        
+        /* Largura inicial (será ajustada via JS) */
+        width: 0; 
+        opacity: 0; /* Começa invisível até o JS calcular a posição */
+    }
+
+    /* --- OS BOTÕES (Textos) --- */
+    .segment-btn {
+        position: relative;
+        z-index: 2; /* Fica EM CIMA da pílula verde */
+        background: transparent;
+        border: none;
+        outline: none;
+        cursor: pointer;
+        
+        /* Tipografia */
+        font-family: 'Segoe UI', sans-serif;
+        font-size: 20px;
+        font-weight: 600;
+        color: #8e8e93; /* Cinza inativo */
+        
+        padding: 0 20px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: color 0.2s;
+        min-width: 80px; /* Largura mínima para cada opção */
+    }
+
+    /* Quando o botão está ativo (texto fica preto ou branco, dependendo do gosto) */
+    /* No estilo Apple/Nubank, texto sobre cor viva costuma ser escuro ou branco forte */
+    .segment-btn.active-state {
+        color: #003300; /* Verde escuro quase preto para contraste máximo */
+        font-weight: 800;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.3);
+    }
+    
+    /* Hover leve nos inativos */
+    .segment-btn:hover:not(.active-state) {
+        color: #d1d1d6;
+    }
+
+    /* --- MANTENDO OS BOTÕES ORIGINAIS INTACTOS --- */
+    /* Slider Wrapper */
+    .rotation-wrapper {
+        flex: none; width: 140px; height: 44px;
+        background: #080808; border: 0px solid #333; border-radius: 6px;
+        display: flex; align-items: center; justify-content: center; padding: 0 5px;
+    }
+    /* Botão Quadrado (Abrir/Sair) */
+    .top-btn-square {
+        height: 44px; padding: 0 20px;
+        background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 12px;
+        color: #fff; display: flex; align-items: center; justify-content: center;
+        font-weight: 600; cursor: pointer;
+    }
+
+
+        /* Se a tela for menor que 1600px, diminui o header para 85% do tamanho original */
+@media (max-width: 1600px) {
+    .top-header {
+        zoom: 0.80; /* Funciona na maioria dos browsers modernos para desktop */
+        /* Alternativa usando transform se zoom falhar em algum contexto: */
+        /* transform: scale(0.85); transform-origin: left center; width: 117%; */
+    }
+    
+    /* Ajusta a altura do viewer para compensar o zoom do header */
+    #dicomImage, #mprWorkstation {
+        height: calc(100vh - 60px); /* Aproximação visual */
+    }
+}
+
+/* Cores das Miras baseadas nos eixos */
+.mpr-crosshair-line {
+    pointer-events: none; /* O mouse passa direto pela linha */
+}
+
+ .mpr-thickness-select {
+        position: absolute;
+        top: 10px;
+        right: 10px; /* Canto Superior Direito */
+        z-index: 100; /* Garante que fique acima da imagem */
+        
+        background-color: rgba(0, 0, 0, 0.7); /* Fundo semi-transparente */
+        color: #ddd;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 4px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-family: 'Segoe UI', sans-serif;
+        font-weight: 600;
+        cursor: pointer;
+        outline: none;
+        backdrop-filter: blur(4px);
+        transition: all 0.2s;
+    }
+
+    .mpr-thickness-select:hover {
+        border-color: var(--primary);
+        color: #fff;
+        background-color: rgba(0, 0, 0, 0.9);
+    }
+
+    .mpr-thickness-select option {
+        background-color: #111;
+        color: #ddd;
+    }
+
+    /* Grupo Cabeçalho (Label + Câmera) */
+    .mpr-header-group {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+    }
+
+    /* Ajuste para as labels existentes ficarem dentro do flex */
+    .mpr-label {
+        position: relative; /* Remove absolute pois agora está no flex */
+        top: auto; left: auto;
+    }
+
+    /* Botão da Câmera */
+    .mpr-cam-btn {
+        background: rgba(0, 0, 0, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #fff;
+        border-radius: 4px;
+        width: 28px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.2s;
+        backdrop-filter: blur(4px);
+    }
+
+    .mpr-cam-btn:hover {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #000;
+        transform: scale(1.1);
+    }
+   
+    /* Adicione este bloco inteiro no final do seu CSS no Código 1 */
+
+/* --- CONTAINER PANORAMICA --- */
+#panoramicContainer {
+    display: none;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    flex-direction: row;
+    overflow: hidden;
+}
+
+/* --- COLUNA ESQUERDA: SCOUTS + PANORÂMICA --- */
+.left-work-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 2px solid #333;
+    min-width: 450px; /* Um pouco mais de espaço para os scouts */
+}
+
+/* 1. Área dos Scouts (Topo da Esquerda) */
+.scouts-container-row {
+    height: 300px; /* Aumentado para scouts maiores */
+    background: #111;
+    border-bottom: 2px solid #333;
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    padding: 10px;
+    gap: 10px;
+}
+
+.scout-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    position: relative;
+}
+.scout-title {
+    font-size: 11px; color: var(--primary);
+    text-transform: uppercase; letter-spacing: 1px; font-weight:bold;
+}
+
+.scout-canvas-wrapper {
+    width: 220px; height: 220px;
+    border: 1px solid #444;
+    background: #000;
+    position: relative;
+    cursor: crosshair;
+}
+.scout-canvas-wrapper canvas { width: 100%; height: 100%; object-fit: contain; }
+
+.scout-vertical-slider {
+    position: absolute; right: -25px; top: 0; bottom: 0; width: 25px;
+    display: flex; align-items: center; justify-content: center;
+    background: #1a1a1a; border-radius: 4px; border: 1px solid #333;
+}
+input[type=range].vert-range {
+    -webkit-appearance: none; width: 180px; height: 6px;
+    transform: rotate(-90deg); background: #333; border-radius: 3px;
+}
+input[type=range].vert-range::-webkit-slider-thumb {
+    -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
+    background: var(--primary); cursor: pointer; border: 2px solid #fff; box-shadow: 0 0 5px black;
+}
+
+.scout-controls-row {
+    display: flex; gap: 5px; width: 220px; justify-content: space-between; align-items: center;
+}
+
+/* 2. Área Panorâmica (Abaixo dos Scouts) */
+.pano-viewer-area {
+    flex: 1;
+    position: relative;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#panoViewer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1; /* Camada base */
+}
+
+#panoOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10; /* Fica por cima */
+    pointer-events: none; /* Permite arrastar */
+    background: transparent !important; /* <--- ISSO É CRUCIAL */
+}
+
+
+.floating-draw-btn {
+    position: absolute; top: 10px; left: 10px; z-index: 20;
+    background: rgba(0,0,0,0.7); border: 1px solid var(--primary); color: #fff;
+    padding: 5px 10px; cursor: pointer; text-transform: uppercase; font-size: 10px; border-radius: 4px;
+}
+.floating-draw-btn.active { background: var(--primary); color: #000; }
+
+/* --- COLUNA DIREITA: CORTES TRANSVERSAIS --- */
+.cross-section-area {
+    flex: 1.8;
+    background: #080808;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+.cs-toolbar {
+    flex: 0 0 auto;
+    background: #151515;
+    border-bottom: 1px solid #333;
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 8px;
+}
+
+.cs-btn-row { width: 100%; display: flex; }
+.cs-btn-generate {
+    width: 100%; background: var(--primary); color: #000; font-weight: 800;
+    border: none; padding: 8px; border-radius: 4px; cursor: pointer; text-transform: uppercase;
+}
+.cs-btn-generate:hover { filter: brightness(1.2); }
+
+.cs-options-row {
+    display: flex;
+    width: 100%;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.cs-input-group {
+    display: flex; flex-direction: column; gap: 2px; flex: 1;
+}
+.cs-label-small { font-size: 9px; color: #888; font-weight: bold; }
+.cs-select-wide {
+    background: #222; color: #eee; border: 1px solid #444;
+    padding: 4px; font-size: 11px; border-radius: 4px; width: 100%;
+}
+
+/* Grid dos Cortes */
+#crossSectionGridContainer {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 2px;
+    padding: 5px;
+    overflow-y: auto;
+    background: #000;
+    align-content: start;
+    min-height: 0;
+}
+
+#crossSectionGridContainer::-webkit-scrollbar { width: 8px; }
+#crossSectionGridContainer::-webkit-scrollbar-track { background: #111; }
+#crossSectionGridContainer::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+
+.cross-section-item {
+    background: #000;
+    border: 1px solid #333;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    position: relative;
+}
+.cross-section-item:hover {
+    border-color: #fbc531;
+}
+    </style>
+</head>
+<body>
+
+    <!-- Filtro SVG para Nitidez (Invisível) -->
+    <svg width="0" height="0" style="position:absolute; visibility:hidden;">
+        <defs><filter id="sharpnessFilter"><feConvolveMatrix id="sharpnessMatrix" order="3" kernelMatrix="0 0 0 0 1 0 0 0 0" preserveAlpha="true"/></filter></defs>
+    </svg>
+
+    <!-- 3. ESTRUTURA HTML (Visual App1 + Gatilhos App2) -->
+    <div class="app-container">
+
+        <!-- Barra Lateral -->
+        <aside class="left-toolbar">
+            <div class="tool-btn" id="btnLength" onclick="activateTool('Length')" title="Régua"><i>📏</i> Régua</div>
+            <div class="tool-btn" id="btnText" onclick="activateTool('ArrowAnnotate')" title="Texto"><i>📝</i> Texto</div>
+            <div class="tool-btn" id="btnZoom" onclick="activateTool('Zoom')" title="Zoom"><i>🔍</i> Zoom</div>
+            <div class="tool-btn active-tool" id="btnPan" onclick="activateTool('Pan')" title="Mover"><i>✋</i> Pan</div>
+            
+            
+
+            <div class="tool-btn" onclick="toggleInvert()" title="Inverter"><i>🌗</i> Inv</div>
+            <div class="tool-btn" onclick="hardResetApp()" title="Resetar"><i>↺</i> Reset</div>
+        </aside>
+
+        <!-- Conteúdo Principal -->
+        <main class="main-content">
+            
+            <header class="top-header">
+    
+    <!-- CONTAINER DA PÍLULA GIGANTE -->
+    <div class="segmented-control">
+        <!-- A Pílula Verde que desliza (background dinâmico) -->
+        <div class="glider" id="greenGlider"></div>
+
+        <!-- Botões de Opção (Transparentes, ficam por cima) -->
+        <!-- Nota: Mantive os IDs originais (ex: btnAxial) para o seu JS antigo funcionar -->
+        <button class="segment-btn active-state" id="btnAxial" onclick="handleSegmentClick(this, 'axial')">AXIAL</button>
+        <button class="segment-btn" id="btnCoronal" onclick="handleSegmentClick(this, 'coronal')">CORONAL</button>
+        <button class="segment-btn" id="btnSagittal" onclick="handleSegmentClick(this, 'sagittal')">SAGITAL</button>
+       <button class="segment-btn" id="btnPano" onclick="handleSegmentClick(this, 'panoramic')">PANORÂMICA</button>
+        
+        
+
+        <button class="segment-btn" id="btnMPR" onclick="handleSegmentClick(this, 'mpr')">MPR</button>
+        <button class="segment-btn" id="btn3D" onclick="handleSegmentClick(this, '3d')">3D</button>
+    </div>
+
+    <div class="image-adjust-panel">
+                        <span style="font-size:10px;">☀️</span> 
+                        <input type="range" id="brightnessSlider" class="modern-slider" style="width:100px; height: 10px;" oninput="updateBrightness()" disabled>
+                        
+                        <div style="width:1px; height:10px; background:#444; margin:0 5px;"></div>
+                        
+                        <span style="font-size:10px;">◐</span> 
+                        <input type="range" id="contrastSlider" class="modern-slider" style="width:100px;" oninput="updateContrast()" disabled>
+                        
+                        <div style="width:1px; height:10px; background:#444; margin:0 5px;"></div>
+                        
+                        <span style="font-size:10px;">SHARP</span> 
+                        <input type="range" id="sharpnessSlider" class="modern-slider" style="width:100px;" min="0" max="10" value="0" oninput="updateSharpness()" disabled>
+                        
+                        <!-- ADICIONADO: Slider Fino que faltava -->
+                        <span style="font-size:10px; color:var(--primary);">FINE</span>
+                        <input type="range" id="fineSharpnessSlider" class="modern-slider" style="width:100px;" min="0" max="50" value="0" oninput="updateSharpness()" disabled>
+                    </div>
+
+    <!-- Slider de Rotação (Separado) -->
+    <div style="width: 2px;"></div>
+    <div class="rotation-wrapper" title="Rotação Oblíqua">
+        <input type="range" id="rotationSlider" style="display:none" class="modern-slider" min="0" max="360" step="1" value="0" oninput="updateRotation()" disabled>
+    </div>
+
+    <!-- BOTÕES ORIGINAIS INTACTOS -->
+    <!-- Botão ABRIR -->
+    <label class="top-btn-square" id="btnOpen" style="background: linear-gradient(135deg, #0a84ff, #007aff); border:none;">
+        <svg viewBox="0 0 24 24" style="fill:#fff; width:18px; height:18px; margin-right:5px;"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>
+        ABRIR
+        <input type="file" id="fileInput" onchange="handleFiles(this.files)" style="display:none" multiple>
+    </label>
+    
+    <div style="width: 10px;"></div>
+
+    <!-- Botão SAIR -->
+    <div class="top-btn-square" onclick="window.parent.fecharApp3D()" style="border-color: #ff453a; color: #ff453a;">
+        <svg viewBox="0 0 24 24" style="fill: currentColor; width:18px; height:18px; margin-right:5px;"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+        SAIR
+    </div>
+
+</header>
+
+            <!-- Viewer Principal -->
+            <div id="dicomImage" oncontextmenu="return false;" tabindex="0">
+                <div class="overlay-controls" style="display:none;">
+                    <div class="thickness-panel" id="thicknessControl" style="display:none;">
+                        <span style="font-size:9px;">THICK</span>
+                        <button class="thickness-btn" onclick="changeThickness(-1)">-</button>
+                        <div id="thicknessDisplay" style="color:var(--primary);">0.0</div>
+                        <button class="thickness-btn" onclick="changeThickness(1)">+</button>
+                        <span style="font-size:9px;">mm</span>
+                    </div>
+                    
+                    
+                </div>
+
+                <div class="msg-overlay" id="startMsg">
+                    <h1 style="font-size:40px; margin:0; opacity:0.3;">📂</h1>
+                    <p style="font-size:14px; opacity:0.5;">Arraste arquivos DICOM ou ZIP</p>
+                </div>
+                
+                <div class="stack-indicator" id="stackScrollbar" style="display:none; position:absolute; right:5px; top:50%; transform:translateY(-50%); height:200px; width:4px; background:#222;">
+                    <div class="stack-thumb" id="stackThumb" style="width:100%; background:var(--primary); height:20px; position:absolute;"></div>
+                </div>
+
+                <div id="scoutContainer">
+                    <div class="scout-slider-wrapper">
+                        <input type="range" id="scoutLevelSlider" class="vertical-slider" min="0" max="100" value="50" oninput="updateScoutLevel(this.value)">
+                    </div>
+                    <div id="scoutWrapper">
+                        <canvas id="scoutCanvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MPR Grid -->
+            <div id="mprWorkstation">
+                <!-- AXIAL -->
+                <div class="mpr-viewport" id="mprAxialWrapper">
+                    <div class="mpr-header-group">
+                        <div class="mpr-label lbl-axial">AXIAL (T)</div>
+                        <button class="mpr-cam-btn" onclick="capture4KSnapshot('mprAxial', 'Axial')" title="Print 4K">📷</button>
+                    </div>
+                    
+                    <select class="mpr-thickness-select" onchange="changeMPRThickness(this, 'axial')" onmousedown="event.stopPropagation()">
+                        <option value="native">Nativo</option>
+                    </select>
+                    <div id="mprAxial" class="mpr-canvas-container" oncontextmenu="return false;"></div>
+                </div>
+
+                <!-- SAGITTAL -->
+                <div class="mpr-viewport" id="mprSagittalWrapper">
+                    <div class="mpr-header-group">
+                        <div class="mpr-label lbl-sagittal">SAGITTAL (L)</div>
+                        <button class="mpr-cam-btn" onclick="capture4KSnapshot('mprSagittal', 'Sagittal')" title="Print 4K">📷</button>
+                    </div>
+
+                    <select class="mpr-thickness-select" onchange="changeMPRThickness(this, 'sagittal')" onmousedown="event.stopPropagation()">
+                        <option value="native">Nativo</option>
+                    </select>
+                    <div id="mprSagittal" class="mpr-canvas-container" oncontextmenu="return false;"></div>
+                </div>
+
+                <!-- CORONAL -->
+                <div class="mpr-viewport" id="mprCoronalWrapper">
+                    <div class="mpr-header-group">
+                        <div class="mpr-label lbl-coronal">CORONAL (F)</div>
+                        <button class="mpr-cam-btn" onclick="capture4KSnapshot('mprCoronal', 'Coronal')" title="Print 4K">📷</button>
+                    </div>
+
+                    <select class="mpr-thickness-select" onchange="changeMPRThickness(this, 'coronal')" onmousedown="event.stopPropagation()">
+                        <option value="native">Nativo</option>
+                    </select>
+                    <div id="mprCoronal" class="mpr-canvas-container" oncontextmenu="return false;"></div>
+                </div>
+
+                <div id="mprInfoPanel">
+                     <!-- Seus botões existentes... -->
+                     <div style="font-size:20px; color:#fff; font-weight:300; letter-spacing:2px; margin-bottom:10px;">WORKSTATION</div>
+                    <button id="btnCrosshair" onclick="toggleCrosshair()" style="background:#333; border:1px solid #555; color:#fff; padding:10px 20px; border-radius:4px; cursor:pointer; margin-bottom: 10px; width: 200px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                        <span style="font-size: 18px;">🎯</span> ATIVAR MIRA
+                    </button>
+                    <button style="background:transparent; border:1px solid #444; color:#aaa; padding:10px 30px; border-radius:4px; cursor:pointer;" onclick="toggleMPRMode()">FECHAR MPR</button>
+                </div>
+            </div>
+            <!-- CONTAINER PANORAMICA (NOVA ESTRUTURA) -->
+    <div id="panoramicContainer">
+        
+        <!-- LADO ESQUERDO: SCOUTS (CIMA) + PANO (BAIXO) -->
+        <div class="left-work-area">
+            
+            <!-- Linha dos Scouts (Lado a Lado) -->
+            <div class="scouts-container-row">
+                
+                <!-- 1. Scout Sagital (Agora à Esquerda) -->
+                <div class="scout-box">
+                    <div class="scout-title">SAGITAL REF</div>
+                    <div class="scout-canvas-wrapper">
+                        <canvas id="canvasPanoSagittal"></canvas>
+                    </div>
+                    <!-- Controles Sagital -->
+                    <div class="scout-controls-row">
+                        <div style="display:flex; flex-direction:column; width:48%;">
+                            <span style="font-size:8px; color:#aaa;">INC</span>
+                            <input type="range" id="panoTiltSlider" class="modern-slider" min="-45" max="45" value="0" oninput="updatePanoScouts()">
+                        </div>
+                        <div style="display:flex; flex-direction:column; width:48%;">
+                            <span style="font-size:8px; color:#aaa;">ROT</span>
+                            <input type="range" id="panoSagRotate" class="modern-slider" min="0" max="360" value="0" oninput="updatePanoScouts()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Scout Axial (Agora à Direita) -->
+                <div class="scout-box">
+                    <div class="scout-title">AXIAL REF</div>
+                    <div class="scout-canvas-wrapper" id="panoAxialRef" onclick="onClickPanoAxial(event)">
+                        <canvas id="canvasPanoAxial"></canvas>
+                        <!-- Slider Z vertical -->
+                        <div class="scout-vertical-slider">
+                            <input type="range" id="panoZSlider" class="vert-range" min="0" max="100" value="50" oninput="updatePanoScouts()">
+                        </div>
+                    </div>
+                    <!-- Controle Espessura Pano -->
+                    <div class="scout-controls-row" style="margin-top:5px; align-items:center;">
+                        <span style="font-size:9px; color:#aaa;">THICK:</span>
+                        <input type="range" id="panoThickness" class="modern-slider" style="flex:1; margin:0 5px;" min="1" max="50" value="1" oninput="updatePanoThickness(this.value)">
+                        <span id="panoThickVal" style="font-size:9px; color:var(--primary); width:25px;">1 mm</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Área Visualizador Panorâmico (Abaixo dos Scouts) -->
+            <div class="pano-viewer-area">
+                <button class="floating-draw-btn" id="btnDrawCurve" onclick="toggleDrawCurve()">✎ Nova Curva</button>
+                <div id="panoMsg" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:#555; pointer-events:none; z-index:0; text-align:center;">
+                    Desenhe no Axial (Direita)<br>Duplo clique para gerar
+                </div>
+                <div id="panoViewer" oncontextmenu="return false;"></div>
+                <canvas id="panoOverlay"></canvas>
+            </div>
+        </div>
+
+        <!-- LADO DIREITO: CORTES TRANSVERSAIS (Maior Altura) -->
+        <div class="cross-section-area">
+            
+        <!-- Barra de Ferramentas (Botão em cima, Opções embaixo) -->
+            <div class="cs-toolbar">
+                <!-- Linha 1: Botão -->
+                <div class="cs-btn-row">
+                    <button class="cs-btn-generate" onclick="initCrossSections()">GERAR CORTES TRANSVERSAIS</button>
+                </div>
+
+                <!-- Linha 2: Opções (Lado a Lado) -->
+                <div class="cs-options-row">
+                    <div class="cs-input-group">
+                        <span class="cs-label-small">GRID</span>
+                        <select id="crossGridSelect" class="cs-select-wide" onchange="renderCrossSections()">
+                            <option value="1x1">1 x 1</option>
+                            <option value="3x3">3 x 3</option>
+                            <option value="4x4">4 x 4</option>
+                            <option value="5x5" selected>5 x 5</option>
+                            <option value="6x6">6 x 6</option>
+                            <option value="5x7">5 x 7</option>
+                        </select>
+                    </div>
+
+                    <div class="cs-input-group">
+                        <span class="cs-label-small">TAMANHO</span>
+                        <select id="crossSizeSelect" class="cs-select-wide" onchange="renderCrossSections()">
+                            <option value="30x40" selected>30 x 40 mm</option>
+                            <option value="40x40">40 x 40 mm</option>
+                            <option value="50x50">50 x 50 mm</option>
+                        </select>
+                    </div>
+
+                    <div class="cs-input-group">
+                        <span class="cs-label-small">ESPESSURA</span>
+                        <!-- As opções serão ajustadas pelo JS para mostrar o valor nativo correto -->
+                        <select id="crossThicknessSelect" class="cs-select-wide" onchange="renderCrossSections()">
+                            <option value="native" selected>Nativa</option>
+                            <option value="0.5">0.5 mm</option>
+                            <option value="1.0">1.0 mm</option>
+                            <option value="2.0">2.0 mm</option>
+                            <option value="3.0">3.0 mm</option>
+                        </select>
+                    </div>
+
+                    <div class="cs-input-group">
+                        <span class="cs-label-small">DISTÂNCIA</span>
+                        <select id="crossSpacingSelect" class="cs-select-wide" onchange="renderCrossSections()">
+                            <option value="0.5">0.5 mm</option>
+                            <option value="1.0" selected>1.0 mm</option>
+                            <option value="2.0">2.0 mm</option>
+                            <option value="3.0">3.0 mm</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grid com Scroll -->
+            <div id="crossSectionGridContainer"></div>
+        </div>
+    </div>
+        </main>
+    </div>
+
+    <!-- 4. COMPONENTES MODAIS E 3D -->
+    <div id="splashScreen">
+        <div class="splash-logo" style="font-size:5rem; font-weight:900; background:linear-gradient(to right, #00f2ff, #fff); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">DICOMobile</div>
+    </div>
+
+    <div id="metadataModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 style="margin:0; color:var(--primary);">METADADOS</h3>
+                <button onclick="document.getElementById('metadataModal').style.display='none'" style="color:red; background:none; border:none; cursor:pointer;">X</button>
+            </div>
+            <div id="metaTable" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- VR Master -->
+    <!-- Container 3D VR -->
+<div id="container3D" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:radial-gradient(circle at center, #0f0f0f, #000); z-index:9999; touch-action: none;">
+    <div style="position:absolute; top:20px; left:20px; right:20px; display:flex; justify-content:space-between; z-index:100; pointer-events:none;">
+        <div style="pointer-events:auto;">
+            <h2 style="margin:0; color:#00f2ff; font-size:18px;">VR MASTER</h2>
+            <div style="color:#777; font-size:10px;">Esq: Girar | Dir: Mover | Scroll: Zoom</div>
+        </div>
+        <button onclick="close3DView()" style="pointer-events:auto; background:rgba(231, 76, 60, 0.2); color:#e74c3c; border:1px solid #e74c3c; padding:8px 20px; border-radius:8px; cursor:pointer; font-weight:bold; backdrop-filter:blur(5px);">FECHAR</button>
+    </div>
+    
+    <!-- Painel de Controles Inferior -->
+    <div style="position:absolute; bottom:20px; left:50%; transform:translateX(-50%); width:92%; max-width:650px; z-index:100; display:flex; flex-direction:column; gap:10px; pointer-events:none;">
+        
+        <!-- TODOS OS PRESETS JUNTOS -->
+        <div style="display:flex; justify-content:center; gap:5px; flex-wrap:wrap; pointer-events:auto;">
+            
+            <!-- Destaque: Horos -->
+            <button class="vr-btn" onclick="setVRPreset('horos')" style="border:1px solid #f1c40f; color:#fff; background:linear-gradient(45deg, #8B4513, #b38528);">💀 HOROS</button>
+            <button class="vr-btn" onclick="setVRPreset('anatomical')" style="border:1px solid #d2b48c; color:#fff; background:linear-gradient(45deg, #3e3a35, #6d6458);">💀 NATURAL</button>
+            <!-- Realistas -->
+            <button class="vr-btn" onclick="setVRPreset('realistic')" style="border-color:#fff; color:#fff; background:rgba(255,255,255,0.15);">✨ Realista</button>
+            <button class="vr-btn" onclick="setVRPreset('glossy')" style="border-color:#ecf0f1; color:#ecf0f1;">🦷 Esmalte</button>
+            <button class="vr-btn" onclick="setVRPreset('brown')" style="border-color:#8B4513; color:#8B4513;">🟤 Osso Seco</button>
+            <button class="vr-btn" onclick="setVRPreset('tooth')" style="border-color:#f1c40f; color:#f1c40f;">🦴 Padrão</button>
+            
+            <!-- Clínicos/Aparelhos -->
+            <button class="vr-btn" onclick="setVRPreset('morita')" style="border-color:#bdc3c7; color:#bdc3c7;">⚪ Morita</button>
+            <button class="vr-btn" onclick="setVRPreset('golden')" style="border-color:#ffd700; color:#ffd700;">🏆 Golden</button>
+            <button class="vr-btn" onclick="setVRPreset('op3d')" style="border-color:#3498db; color:#3498db;">🔵 OP 3D</button>
+            
+            <!-- Tecidos Moles/Vasos -->
+            <button class="vr-btn" onclick="setVRPreset('soft_tissue')" style="border-color:#ff9ff3; color:#ff9ff3;">👤 Mole</button>
+            <button class="vr-btn" onclick="setVRPreset('angiography')" style="border-color:#e74c3c; color:#e74c3c;">🩸 Vascular</button>
+            
+            <!-- Utilitários -->
+            <button class="vr-btn" onclick="setVRPreset('glass')" style="border-color:#00cec9; color:#00cec9;">🧪 Canais</button>
+            <button class="vr-btn" onclick="setVRPreset('mip')" style="border-color:#95a5a6; color:#95a5a6;">🌫️ Raio-X</button>
+        </div>
+
+        <!-- Sliders -->
+        <div style="background:rgba(15,15,15,0.95); border:1px solid #333; padding:15px; border-radius:12px; pointer-events:auto; display:flex; flex-direction:column; gap:12px;">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px;">
+                <div><label class="lbl">CORTE (THRESHOLD)</label><input type="range" id="thresholdSlider" class="modern-slider" min="0" max="1000" step="1" oninput="updateVRThreshold(this.value)"></div>
+                <div><label class="lbl">SUAVIZAÇÃO (QUALITY)</label><input type="range" id="qualitySlider" class="modern-slider" min="50" max="300" step="10" oninput="updateVRQuality(this.value)"></div>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px;">
+                <div><label class="lbl">DENSIDADE (OPACIDADE)</label><input type="range" id="densitySlider" class="modern-slider" min="0.01" max="3.0" step="0.1" oninput="updateVRDensity(this.value)"></div>
+                <div><label class="lbl">ILUMINAÇÃO</label><input type="range" id="lightSlider" class="modern-slider" min="0" max="3" step="0.1" oninput="updateVRLight(this.value)"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <!-- 5. LÓGICA JAVASCRIPT INTEGRADA (APP2) -->
+    <script>
+    // === 0. DICIONÁRIO DE TAGS DICOM ===
+    const DICOM_TAGS_DICT = {
+        "x00080005": "Specific Character Set", "x00080008": "Image Type", "x00080016": "SOP Class UID",
+        "x00080018": "SOP Instance UID", "x00080020": "Study Date", "x00080030": "Study Time",
+        "x00080050": "Accession Number", "x00080060": "Modality", "x00080070": "Manufacturer",
+        "x00100010": "Patient Name", "x00100020": "Patient ID", "x00100030": "Patient Birth Date",
+        "x00100040": "Patient Sex", "x00180015": "Body Part Examined", "x00180050": "Slice Thickness",
+        "x0020000D": "Study Instance UID", "x0020000E": "Series Instance UID", "x00200010": "Study ID",
+        "x00200032": "Image Position (Patient)", "x00200037": "Image Orientation (Patient)",
+        "x00280010": "Rows", "x00280011": "Columns", "x00280030": "Pixel Spacing",
+        "x00281050": "Window Center", "x00281051": "Window Width"
+    };
+
+    // Estado da Aplicação
+    let loadedImage = null;
+    let isStack = false;
+    let mainStackIds = [];
+    let volumeData = null;
+    let volumeMeta = { x: 0, y: 0, z: 0, pixelSpacing: 1, sliceThickness: 1, min: 0, max: 0 };
+    
+    // Controle de Planos e MPR
+    let currentPlane = 'axial';
+    let isMPRMode = false;
+    let mprRotationAngle = 0;
+    let obliqueDepth = 0;
+    let scoutZLevel = 0;
+    let isCrosshairActive = false;
+    let crosshairState = { x: 0, y: 0, z: 0 };
+    
+    
+    // Configurações de Espessura por Plano
+    let planeSettings = {
+        axial: { thickness: 0 },
+        coronal: { thickness: 0 },
+        sagittal: { thickness: 0 },
+        oblique: { thickness: 0 }
+    };
+
+    // Estado de Visualização (Brilho/Contraste)
+    let safeState = { wc: 0, ww: 0, minPixel: 0, maxPixel: 0 };
+    let brightnessRange = { min: 0, max: 0 };
+    let contrastRange = { max: 0 };
+
+
+// VARIAVEIS PANORAMICA
+let isPanoMode = false;
+let panoElement = null; // Adicionado para referência
+let isDrawingCurve = false;
+let curvePoints = [];
+let densePointsGlobal = [];
+let panoThicknessVal = 1;
+let isCurveHovered = false;
+
+// VARIAVEIS CORTES TRANSVERSAIS
+let crossSectionGrid = { rows: 0, cols: 0 };
+let crossSectionIndex = 0;
+let isDraggingCrossLines = false;
+let crossSectionSize = { w: 30, h: 40 };
+let crossSectionCenterZ = 0;
+let activeCrossIndices = [];
+let hoveredCrossSectionIndex = -1;
+
+// ROI Drag Panoramica
+let isDraggingPanoRoi = false;
+
+    // ======================================================================
+    // 1. INICIALIZAÇÃO E SETUP
+    // ======================================================================
+    window.addEventListener('load', () => {
+        // Animação da Splash Screen
+        setTimeout(() => {
+            const splash = document.getElementById('splashScreen');
+            if(splash) {
+                splash.style.opacity = '0';
+                setTimeout(() => splash.style.display = 'none', 800);
+            }
+        }, 1500);
+
+        // Inicializa Cornerstone
+        try {
+           cornerstoneWADOImageLoader.external.cornerstone = cornerstone;
+cornerstoneWADOImageLoader.external.dicomParser = dicomParser;
+cornerstoneTools.external.cornerstone = cornerstone;
+cornerstoneTools.external.cornerstoneMath = cornerstoneMath;
+cornerstoneTools.external.Hammer = Hammer;
+
+// Configuração avançada para suportar Big Endian e JPEG Lossless
+const config = {
+    maxWebWorkers: navigator.hardwareConcurrency || 4,
+    startWebWorkersOnDemand: true,
+    taskConfiguration: {
+        decodeTask: {
+            initializeCodecsOnStartup: true,
+            usePDFJS: false,
+            strict: false, // CRUCIAL: Permite arquivos fora do padrão estrito
+        }
+    },
+    // Usando links CDN confiáveis
+    webWorkerPath: 'https://unpkg.com/cornerstone-wado-image-loader@3.3.1/dist/cornerstoneWADOImageLoaderWebWorker.min.js',
+    codecsPath: 'https://unpkg.com/cornerstone-wado-image-loader@3.3.1/dist/cornerstoneWADOImageLoaderCodecs.min.js'
+};
+
+cornerstoneWADOImageLoader.webWorkerManager.initialize(config);
+
+// Inicializa ferramentas
+cornerstoneTools.init({ showSVGCursors: true, globalToolSyncEnabled: true, touchEnabled: true });
+
+            // Habilita Elemento Principal
+            const element = document.getElementById('dicomImage');
+            cornerstone.enable(element);
+
+            panoElement = document.getElementById('panoViewer');
+cornerstone.enable(panoElement);
+
+            // Adiciona Ferramentas
+            const tools = [
+                cornerstoneTools.LengthTool, cornerstoneTools.ArrowAnnotateTool, cornerstoneTools.WwwcTool,
+                cornerstoneTools.PanTool, cornerstoneTools.ZoomTool, cornerstoneTools.ZoomTouchPinchTool,
+                cornerstoneTools.PanMultiTouchTool, cornerstoneTools.StackScrollTool, cornerstoneTools.StackScrollMouseWheelTool
+            ];
+            tools.forEach(tool => cornerstoneTools.addTool(tool));
+
+            // Define ferramentas padrão
+            cornerstoneTools.setToolActive('PanMultiTouch', {});
+            cornerstoneTools.setToolActive('StackScrollMouseWheel', {});
+
+        } catch (e) {
+            console.error("Erro na inicialização:", e);
+        }
+    });
+
+    // ======================================================================
+    // MÓDULO DE DRAG & DROP E PROCESSAMENTO DE ARQUIVOS (DO APP2)
+    // ======================================================================
+
+    // 1. Listeners Globais de Eventos
+    window.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    window.addEventListener('drop', (e) => { e.preventDefault(); handleFiles(e.dataTransfer); });
+
+    // 2. Listener de Integração Externa (DFX / Iframe) - EXATAMENTE IGUAL AO APP2
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'LOAD_DICOM_FROM_DROP') {
+            const payload = event.data.payload;
+            
+            // Lógica para DFX
+            if (event.data.isDfx) {
+            console.log("Modo DFX detectado: Iniciando conversão nativa...");
+            // Chama a função que vou passar abaixo
+            handleDfxFile(payload); 
+        } 
+            // Lógica para Array de Arquivos (Zip ou Lista)
+            else if (Array.isArray(payload)) {
+                if (payload.length === 1 && payload[0].name.toLowerCase().endsWith('.zip')) {
+                    handleZipFile(payload[0]);
+                } else {
+                    processFilesList(payload);
+                }
+            } 
+            // Lógica para Arquivo Único
+            else if (payload instanceof File) {
+                if (payload.name.toLowerCase().endsWith('.zip')) {
+                    handleZipFile(payload); 
+                } else {
+                    processFilesList([payload]);
+                }
+            }
+        }
+    });
+
+// ==========================================================
+// 🚀 LEITOR NATIVO DE DFX (PORT DO PYTHON PARA JS)
+// ==========================================================
+async function handleDfxFile(file) {
+    const msg = document.getElementById('startMsg');
+    if(msg) { msg.innerHTML = "🧬 Processando DFX..."; msg.style.display = 'block'; }
+
+    // 1. Verificação de Segurança
+    if (typeof vtk === 'undefined') {
+        console.error("ERRO: vtk.js não carregou.");
+        alert("Erro: Biblioteca VTK não encontrada. Verifique sua internet ou adicione o script no head.");
+        if(msg) msg.style.display = 'none';
+        return;
+    }
+
+    // Limpa a interface anterior se houver
+    if (typeof hardResetApp === 'function') hardResetApp();
+
+    try {
+        console.log("Lendo arquivo DFX (XML VTI)...");
+        
+        // 2. Lê o arquivo como ArrayBuffer (Binário)
+        const arrayBuffer = await file.arrayBuffer();
+        
+        // 3. Usa o leitor XML do VTK para interpretar os dados
+        const vtiReader = vtk.IO.XML.vtkXMLImageDataReader.newInstance();
+        const parseSuccess = vtiReader.parseAsArrayBuffer(arrayBuffer);
+        
+        if (!parseSuccess) {
+            throw new Error("Falha ao interpretar a estrutura XML do arquivo.");
+        }
+        
+        const imageData = vtiReader.getOutputData();
+        
+        // 4. Extrai Metadados (Dimensões e Espaçamento)
+        const dims = imageData.getDimensions(); // [x, y, z]
+        const spacing = imageData.getSpacing(); // [sx, sy, sz]
+        
+        // Pega os dados brutos (Scalars)
+        // O Python usava: vtk_to_numpy(sc)
+        const scalars = imageData.getPointData().getScalars().getData(); 
+        
+        console.log(`Dimensões detectadas: ${dims}, Spacing: ${spacing}`);
+
+        // 5. Configura o iViewer com os dados do volume
+        volumeMeta.x = dims[0];
+        volumeMeta.y = dims[1];
+        volumeMeta.z = dims[2];
+        volumeMeta.pixelSpacing = spacing[0];
+        volumeMeta.sliceThickness = spacing[2]; // Geralmente Z spacing
+        
+        // Atualiza configurações de planos MPR
+        if (typeof planeSettings !== 'undefined') {
+            Object.keys(planeSettings).forEach(key => { 
+                planeSettings[key].thickness = volumeMeta.sliceThickness; 
+            });
+        }
+
+        // 6. PROCESSAMENTO E CORREÇÃO DE GEOMETRIA
+        // Aqui reproduzimos a lógica do seu 'converter.py':
+        // arr = np.flip(arr, axis=1)  -> Inverter Eixo Y (Vertical da imagem)
+        // arr = np.flip(arr, axis=0)  -> Inverter Eixo Z (Empilhamento)
+        
+        console.log("Aplicando correções de geometria (Flip Y/Z)...");
+        
+        const totalSize = dims[0] * dims[1] * dims[2];
+        volumeData = new Int16Array(totalSize); // Cria o buffer para o iViewer
+        
+        let gMin = Infinity;
+        let gMax = -Infinity;
+
+        const width = dims[0];
+        const height = dims[1];
+        const depth = dims[2];
+
+        // Loop triplo para reordenar os pixels (O "pulo do gato" para substituir o numpy)
+        for (let z = 0; z < depth; z++) {
+            // Lógica do Python axis=0 flip: 
+            // A fatia Z=0 vira a fatia Z=Max, etc.
+            const sourceZ = (depth - 1) - z; 
+            
+            for (let y = 0; y < height; y++) {
+                // Lógica do Python axis=1 flip:
+                // A linha Y=0 vira a linha Y=Max.
+                const sourceY = (height - 1) - y;
+                
+                for (let x = 0; x < width; x++) {
+                    // Sem flip no eixo X (axis=2 no python original não tinha flip)
+                    const sourceX = x;
+
+                    // Calcula onde está o pixel no array original (VTK linear)
+                    const sourceIndex = (sourceZ * width * height) + (sourceY * width) + sourceX;
+                    
+                    // Calcula onde vai ficar no nosso volume novo (Linear padrão)
+                    const destIndex = (z * width * height) + (y * width) + x;
+                    
+                    // Copia o valor
+                    let val = scalars[sourceIndex];
+                    
+                    // Calcula Min/Max para o Window/Level
+                    if (val < gMin) gMin = val;
+                    if (val > gMax) gMax = val;
+                    
+                    volumeData[destIndex] = val;
+                }
+            }
+        }
+
+        volumeMeta.min = gMin;
+        volumeMeta.max = gMax;
+        
+        console.log(`Processamento concluído. Range de densidade: ${gMin} a ${gMax}`);
+
+        // 7. Finalização e Exibição
+        isStack = false; // DFX é um volume único, não uma pilha DICOM tradicional
+        mainStackIds = []; 
+        
+        // Define contraste automático baseado no Min/Max encontrado
+        safeState.wc = (gMax + gMin) / 2;
+        safeState.ww = gMax - gMin;
+        
+        // Atualiza sliders da UI
+        if (typeof setupSliders === 'function') setupSliders();
+
+        if(msg) msg.style.display = 'none';
+        
+        // Abre direto no 3D
+        if (typeof init3DView === 'function') init3DView();
+        
+        // Atualiza botão do header
+        const btn3d = document.getElementById('btn3D');
+        if(btn3d) btn3d.classList.add('active-state');
+
+    } catch (err) {
+        console.error("Erro DETALHADO ao ler DFX:", err);
+        if(msg) msg.innerHTML = "Erro ao ler arquivo DFX.";
+        alert(`Falha ao processar arquivo .DFX:\n${err.message}\n\nVerifique se é um arquivo DFX/VTI válido.`);
+    }
+}
+
+    // 3. Função Principal de Entrada (Drop ou Input)
+    function handleFiles(dataTransferOrFileList) {
+        // Tenta limpar a interface usando a função disponível no seu código
+        if (typeof cleanUpUI === 'function') cleanUpUI();
+        else if (typeof hardResetApp === 'function') hardResetApp();
+
+        const msg = document.getElementById('startMsg');
+        if(msg) { msg.innerHTML = "⏳ Analisando..."; msg.style.display = 'block'; }
+
+        let items;
+        if (dataTransferOrFileList.items) items = dataTransferOrFileList.items;
+        else items = dataTransferOrFileList;
+
+        // Suporte a PASTAS (WebKit)
+        if (dataTransferOrFileList.items && dataTransferOrFileList.items.length > 0 && dataTransferOrFileList.items[0].webkitGetAsEntry) {
+            const entries = [];
+            for (let i = 0; i < items.length; i++) {
+                const entry = items[i].webkitGetAsEntry();
+                if (entry) entries.push(entry);
+            }
+            if (entries.length > 0) {
+                processEntries(entries);
+                return;
+            }
+        }
+        
+        // Arquivos soltos (File API padrão)
+        if(items.length > 0) {
+            const files = [];
+            for(let i=0; i<items.length; i++) {
+                // Garante que pegamos o objeto File correto
+                files.push(items[i] instanceof File ? items[i] : items[i].getAsFile());
+            }
+            processFilesList(files);
+        }
+    }
+
+    // 4. Processamento Recursivo de Pastas
+    async function processEntries(entries) {
+        try {
+            let allFiles = [];
+            for (const entry of entries) {
+                const files = await traverseFileTree(entry);
+                allFiles = allFiles.concat(files);
+            }
+            processFilesList(allFiles);
+        } catch(err) { 
+            console.error(err);
+            if(typeof showError === 'function') showError("Erro ao ler pasta: " + err.message); 
+        }
+    }
+
+    function traverseFileTree(item) {
+        return new Promise((resolve) => {
+            if (item.isFile) {
+                item.file(file => resolve([file]));
+            } else if (item.isDirectory) {
+                const dirReader = item.createReader();
+                const entries = [];
+                const readBatch = () => {
+                    dirReader.readEntries(result => {
+                        if (result.length) {
+                            entries.push(...result);
+                            readBatch(); 
+                        } else {
+                            const promises = entries.map(e => traverseFileTree(e));
+                            Promise.all(promises).then(results => resolve(results.flat()));
+                        }
+                    }, () => resolve([])); // Resolve vazio em caso de erro de leitura
+                };
+                readBatch();
+            } else { resolve([]); }
+        });
+    }
+
+    // 5. Processamento da Lista Final
+   async function processFilesList(files) {
+        
+        // --- CORREÇÃO 1: Detectar ZIP ---
+        // Se encontrar um ZIP na lista, envia para a função de extração e para.
+        const zipFile = files.find(f => f.name.toLowerCase().endsWith('.zip'));
+        if (zipFile) {
+            handleZipFile(zipFile);
+            return;
+        }
+
+        // --- CORREÇÃO 2: Detectar DFX/VTI ---
+        // Se encontrar um DFX, envia para o leitor de volume e para.
+        const dfxFile = files.find(f => f.name.toLowerCase().endsWith('.dfx') || f.name.toLowerCase().endsWith('.vti'));
+        if (dfxFile) {
+            handleDfxFile(dfxFile);
+            return;
+        }
+
+        // --- LÓGICA PADRÃO (DICOMS SOLTOS) ---
+        
+        // Filtro básico (remove arquivos de sistema do Mac e outros lixos)
+        const validFiles = files.filter(f => 
+            !f.name.startsWith('.') && 
+            !f.name.endsWith('.DS_Store') &&
+            !f.name.endsWith('.txt') &&
+            !f.name.endsWith('.xml') // Evita tentar ler XMLs soltos como imagem
+        );
+        
+        if (validFiles.length === 0) return;
+
+        // Ordenação Alfabética/Numérica Inteligente
+        validFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'}));
+        
+        // Adiciona ao Cornerstone
+        const imageIds = validFiles.map(f => {
+            return cornerstoneWADOImageLoader.wadouri.fileManager.add(f);
+        });
+        
+        // Se for apenas 1 arquivo DICOM, verifica se é multiframe (vídeo) ou imagem única
+        if (imageIds.length === 1) {
+            checkForMultiFrame(validFiles[0]);
+        } else {
+            // Se forem vários, carrega como Stack (Volume)
+            isStack = true;
+            mainStackIds = imageIds;
+            loadStack(imageIds);
+        }
+    }
+    // 6. Verificação de MultiFrame (para arquivos DICOM únicos que contêm vídeo/volume)
+    function checkForMultiFrame(file) {
+        const msg = document.getElementById('startMsg');
+        if(msg) msg.innerHTML = "🔍 Verificando Frames...";
+        
+        const reader = new FileReader();
+        reader.onload = function(fileEvent) {
+            try {
+                const arrayBuffer = fileEvent.target.result;
+                const byteArray = new Uint8Array(arrayBuffer);
+                const dataSet = dicomParser.parseDicom(byteArray);
+                const numFrames = dataSet.intString('x00280008'); // Tag Number of Frames
+                const imageId = cornerstoneWADOImageLoader.wadouri.fileManager.add(file);
+                
+                if (numFrames && numFrames > 1) {
+                    const multiFrameIds = [];
+                    for(let i=0; i < numFrames; i++) multiFrameIds.push(imageId + "?frame=" + i);
+                    isStack = true;
+                    mainStackIds = multiFrameIds;
+                    loadStack(multiFrameIds);
+                } else {
+                    loadSingleImage(imageId);
+                }
+            } catch(e) {
+                // Se falhar o parse (ex: arquivo corrompido ou sem header padrão), tenta carregar direto
+                const imageId = cornerstoneWADOImageLoader.wadouri.fileManager.add(file);
+                loadSingleImage(imageId);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    // 7. Manipulação de Arquivos ZIP
+    async function handleZipFile(file) {
+        const msg = document.getElementById('startMsg');
+        if(msg) msg.innerHTML = "📦 Extraindo ZIP...";
+        
+        try {
+            const zip = await JSZip.loadAsync(file);
+            const promises = [];
+            const names = [];
+            
+            zip.forEach((relativePath, zipEntry) => {
+                if (!zipEntry.dir && !zipEntry.name.startsWith('__MACOSX') && !zipEntry.name.endsWith('.DS_Store')) {
+                    promises.push(zipEntry.async('blob'));
+                    names.push(zipEntry.name);
+                }
+            });
+            
+            const blobs = await Promise.all(promises);
+            let ids = [];
+            blobs.forEach(blob => ids.push(cornerstoneWADOImageLoader.wadouri.fileManager.add(blob)));
+            
+            if (ids.length === 0) throw new Error("O arquivo ZIP está vazio ou não contém imagens válidas.");
+            
+            if (ids.length > 1) {
+                // Combina nomes para ordenar corretamente
+                const combined = ids.map((id, index) => ({ id, name: names[index] }));
+                combined.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'}));
+                ids = combined.map(c => c.id);
+                
+                isStack = true;
+                mainStackIds = ids;
+                loadStack(ids);
+            } else {
+                // Zip com apenas 1 arquivo dentro
+                checkForMultiFrame(blobs[0]);
+            }
+        } catch (err) { 
+            if(typeof showError === 'function') showError("Erro no ZIP: " + err.message); 
+        }
+    }
+
+    // ======================================================================
+    // FUNÇÃO DE LIMPEZA (RESET TOTAL) - COPIADA DO APP2
+    // ======================================================================
+    function cleanUpUI() {
+        console.log("🧹 Limpando aplicação...");
+
+        // 1. LIMPEZA PROFUNDA DO 3D (CRUCIAL PARA NÃO MISTURAR IMAGENS)
+        if (renderer) {
+            // Para a animação
+            if (animationId) cancelAnimationFrame(animationId);
+            
+            // Remove objetos da cena e limpa memória da GPU
+            if (volumeMesh) {
+                scene.remove(volumeMesh);
+                if (volumeMesh.geometry) volumeMesh.geometry.dispose();
+                if (volumeMesh.material) {
+                    if (volumeMesh.material.uniforms.uVolume.value) volumeMesh.material.uniforms.uVolume.value.dispose();
+                    if (volumeMesh.material.uniforms.uTransferFunction.value) volumeMesh.material.uniforms.uTransferFunction.value.dispose();
+                    volumeMesh.material.dispose();
+                }
+                volumeMesh = null;
+            }
+            
+            // Limpa o renderizador
+            renderer.dispose();
+            const container = document.getElementById('container3D');
+            while(container.firstChild) container.removeChild(container.firstChild);
+            renderer = null; 
+            is3DInitialized = false;
+        }
+
+        // 2. Resetar Variáveis
+        volumeData = null; mainStackIds = []; isStack = false; 
+        currentPlane = 'axial'; mprRotationAngle = 0; obliqueDepth = 0;
+
+        // 3. Resetar UI
+       
+        document.getElementById('thicknessControl').style.display = 'none';
+        document.getElementById('stackScrollbar').style.display = 'none';
+        document.getElementById('scoutContainer').style.display = 'none';
+        document.getElementById('container3D').style.display = 'none';
+        document.getElementById('mprWorkstation').style.display = 'none';
+        document.getElementById('dicomImage').style.display = 'block'; 
+        
+        // Resetar Sliders
+        ['brightnessSlider', 'contrastSlider', 'sharpnessSlider', 'fineSharpnessSlider', 'rotationSlider'].forEach(id => {
+            const el = document.getElementById(id);
+            if(el) { el.value = el.defaultValue || 0; el.disabled = true; }
+        });
+
+        // 4. Limpar Cornerstone
+        const element = document.getElementById('dicomImage');
+        element.classList.remove('view-oblique-mode');
+        const canvas = element.querySelector('.cornerstone-canvas');
+        if(canvas) canvas.style.filter = 'none';
+
+        try { 
+            cornerstone.reset(element); 
+            cornerstoneTools.clearToolState(element, 'Length');
+            cornerstoneTools.clearToolState(element, 'ArrowAnnotate');
+            cornerstoneTools.clearToolState(element, 'stack');
+            cornerstone.imageCache.purgeCache(); // Limpa memória RAM
+        } catch(e) {}
+
+        if (typeof updatePlaneButtons === 'function') updatePlaneButtons('axial');
+        cornerstone.resize(element);
+    }
+
+    // ======================================================================
+    // 3. CARREGAMENTO DE IMAGENS E STACK
+    // ======================================================================
+
+    function loadStack(ids) {
+        const element = document.getElementById('dicomImage');
+        updatePlaneButtons('axial'); // Reset visual
+        const msg = document.getElementById('startMsg');
+        if(msg) { msg.innerHTML = "🔃 Carregando..."; msg.style.display = 'block'; }
+        
+        cornerstone.loadImage(ids[0]).then(image => {
+            displayImageSetup(image);
+            const stack = { currentImageIdIndex: 0, imageIds: ids };
+            cornerstoneTools.addStackStateManager(element, ['stack']);
+            cornerstoneTools.addToolState(element, 'stack', stack);
+            
+            activateStackMode(); // Ativa ferramentas de scroll
+            
+            document.getElementById('stackScrollbar').style.display = 'block';
+            element.removeEventListener('cornerstoneimagerendered', updateStackIndicator);
+            element.addEventListener('cornerstoneimagerendered', updateStackIndicator);
+            element.removeEventListener('cornerstoneimagerendered', onImageRenderedOblique);
+            element.addEventListener('cornerstoneimagerendered', onImageRenderedOblique);
+
+            // Dados do Volume (Metadados iniciais)
+            volumeMeta.pixelSpacing = image.columnPixelSpacing || 1;
+            volumeMeta.sliceThickness = image.sliceThickness || image.columnPixelSpacing || 1;
+            Object.keys(planeSettings).forEach(key => { planeSettings[key].thickness = volumeMeta.sliceThickness; });
+            updateThicknessDisplay();
+
+            // Pré-construção do volume para agilizar MPR/3D
+            if(ids.length > 10) setTimeout(buildVolume, 1000); 
+
+        }).catch(err => showError("Erro Stack: " + err.message));
+    }
+
+    function loadSingleImage(imageId) {
+        isStack = false; mainStackIds = []; volumeData = null;
+        const msg = document.getElementById('startMsg');
+        if(msg) { msg.innerHTML = "⏳ Abrindo..."; msg.style.display = 'block'; }
+        
+        cornerstone.loadImage(imageId).then(image => {
+            displayImageSetup(image);
+            setWwwcActive(); 
+        }).catch(err => showError(err.message));
+    }
+
+    function displayImageSetup(image) {
+    const element = document.getElementById('dicomImage');
+    loadedImage = image;
+
+    // 1. Exibe a imagem base
+    cornerstone.displayImage(element, image);
+
+    // 2. Lógica Inteligente de Contraste (Window/Level)
+    let min = 0, max = 255;
+
+    // Se a imagem for colorida, não fazemos cálculos complexos
+    if (image.color) {
+        min = 0; max = 255;
+    } else {
+        // --- A MÁGICA PARA MORITA/CBCT ---
+        // Pegamos o Slope e Intercept. Se não existirem, assumimos padrão (1 e 0)
+        const slope = image.slope !== undefined ? image.slope : 1;
+        const intercept = image.intercept !== undefined ? image.intercept : 0;
+
+        // Se o DICOM já tiver o Min/Max calculado no header, usamos ele
+        if (image.minPixelValue !== undefined && image.maxPixelValue !== undefined) {
+            min = image.minPixelValue;
+            max = image.maxPixelValue;
+        } else {
+            // Se não tiver header, calculamos manualmente CORRIGINDO O VALOR
+            const pixelData = image.getPixelData();
+            min = Infinity; 
+            max = -Infinity;
+            
+            // Amostragem (pula pixels para não travar em imagens gigantes)
+            const len = pixelData.length;
+            const step = len > 100000 ? Math.floor(len / 1000) : 1;
+            
+            for(let i=0; i < len; i += step) {
+                // Aplica a fórmula DICOM: Valor Real = (Raw * Slope) + Intercept
+                const val = (pixelData[i] * slope) + intercept;
+                if(val < min) min = val;
+                if(val > max) max = val;
+            }
+        }
+        
+        // Proteção contra valores infinitos se o loop falhar
+        if (min === Infinity || max === -Infinity) { min = 0; max = 255; }
+    }
+
+    safeState.minPixel = min; 
+    safeState.maxPixel = max;
+
+    // 3. Aplica o Window/Level calculado ou o padrão do arquivo
+    // Prioriza o Window Center/Width que veio no arquivo, se for válido
+    if(image.windowWidth === undefined || image.windowWidth < 1 || isNaN(image.windowWidth)) {
+        safeState.ww = max - min;
+        safeState.wc = min + (safeState.ww / 2);
+    } else {
+        safeState.ww = image.windowWidth;
+        safeState.wc = image.windowCenter;
+    }
+
+    const vp = cornerstone.getViewport(element);
+    vp.voi.windowWidth = safeState.ww;
+    vp.voi.windowCenter = safeState.wc;
+    
+    // Força atualização da Viewport e Enquadramento
+    cornerstone.setViewport(element, vp);
+    cornerstone.fitToWindow(element);
+
+    setupSliders();
+    element.focus();
+    const msg = document.getElementById('startMsg');
+    if(msg) msg.style.display = 'none';
+}
+
+    // ======================================================================
+    // 4. FERRAMENTAS, UI E UTILS
+    // ======================================================================
+
+  function hardResetApp() {
+        // 1. Limpeza do Cornerstone
+        const element = document.getElementById('dicomImage');
+        try { 
+            cornerstone.reset(element); 
+            cornerstoneTools.clearToolState(element, 'stack'); 
+            cornerstoneTools.clearToolState(element, 'Length');
+            cornerstoneTools.clearToolState(element, 'ArrowAnnotate');
+            cornerstone.imageCache.purgeCache(); 
+        } catch(e){}
+        
+        // 2. Resetar Variáveis Globais de Estado
+        volumeData = null; 
+        mainStackIds = []; 
+        isStack = false; 
+        currentPlane = 'axial';
+        mprRotationAngle = 0; 
+        obliqueDepth = 0;
+        
+        // --- CORREÇÃO DO ERRO AQUI ---
+        // Resetar Variáveis da Mira (Crosshair)
+        isCrosshairActive = false;
+        crosshairState = { x: 0, y: 0, z: 0 };
+        
+        // Resetar Visual do Botão da Mira
+        const btnCross = document.getElementById('btnCrosshair');
+        if(btnCross) {
+            btnCross.style.background = '#333';
+            btnCross.innerHTML = '<span style="font-size: 18px;">🎯</span> ATIVAR MIRA';
+            btnCross.style.color = '#fff';
+        }
+        // -----------------------------
+
+        // 3. Resetar UI (Interface)
+        document.getElementById('stackScrollbar').style.display = 'none'; 
+        document.getElementById('scoutContainer').style.display = 'none';
+        document.getElementById('thicknessControl').style.display = 'none'; 
+        document.getElementById('rotationSlider').value = 0;
+        document.getElementById('rotationSlider').disabled = true;
+        
+        element.classList.remove('view-oblique-mode');
+        cornerstone.resize(element);
+        
+        if (typeof updatePlaneButtons === 'function') updatePlaneButtons('axial');
+        
+        // 4. Resetar 3D e MPR
+        document.getElementById('container3D').style.display = 'none';
+        if(isMPRMode) toggleMPRMode();
+        
+        // Limpeza do 3D (WebGL)
+        if (renderer) {
+            if (animationId) cancelAnimationFrame(animationId);
+            renderer.dispose();
+            const container = document.getElementById('container3D');
+            while(container.firstChild) container.removeChild(container.firstChild);
+            renderer = null; 
+            is3DInitialized = false;
+            volumeMesh = null;
+        }
+    }
+
+    function activateStackMode() {
+        cornerstoneTools.setToolActive('StackScroll', { mouseButtonMask: 1, isTouchActive: true });
+        cornerstoneTools.setToolActive('StackScrollMouseWheel', {}); 
+        cornerstoneTools.setToolActive('Wwwc', { mouseButtonMask: 2 }); 
+        cornerstoneTools.setToolActive('Zoom', { mouseButtonMask: 4 }); 
+        resetToolButtons();
+    }
+
+    function setWwwcActive() {
+        if(isStack) activateStackMode(); 
+        else {
+            cornerstoneTools.setToolActive('Wwwc', { mouseButtonMask: 1, isTouchActive: true });
+            cornerstoneTools.setToolActive('Pan', { mouseButtonMask: 2 });
+        }
+        resetToolButtons();
+    }
+
+function activateTool(toolName) {
+    if(!loadedImage && !volumeData) return;
+
+    // Mapeamento IDs Botões -> Ferramenta
+    const btnMap = { 'Length': 'btnLength', 'ArrowAnnotate': 'btnText', 'Zoom': 'btnZoom', 'Pan': 'btnPan' };
+    const btnId = btnMap[toolName];
+    const btn = document.getElementById(btnId);
+
+    // --- TOGGLE (Ligar/Desligar) ---
+    if (btn && btn.classList.contains('active-tool')) {
+        resetToolButtons();
+        // Estado PADRÃO: Esquerdo=Pan, Direito=Wwwc
+        applyToolToViewers('Pan', 'Wwwc'); 
+        return; 
+    }
+
+    // Ativa visual do botão
+    resetToolButtons();
+    if(btn) btn.classList.add('active-tool');
+
+    // --- PADRONIZAÇÃO TOTAL ---
+    // Botão Esquerdo (Mask 1): A ferramenta escolhida (ou Pan/Zoom se escolhido)
+    // Botão Direito  (Mask 2): SEMPRE Wwwc (Brilho/Contraste)
+    
+    applyToolToViewers(toolName, 'Wwwc');
+}
+
+function applyToolToViewers(leftTool, rightTool) {
+    const viewers = getActiveViewers(); // Pega Main, Pano e Cortes
+
+    viewers.forEach(el => {
+        try {
+            // 1. Limpeza: Coloca todas as ferramentas possíveis em estado passivo
+            const allTools = ['Length', 'ArrowAnnotate', 'Zoom', 'Pan', 'Wwwc', 'StackScroll', 'StackScrollMouseWheel', 'PanMultiTouch', 'ZoomTouchPinch'];
+            allTools.forEach(t => cornerstoneTools.setToolPassiveForElement(el, t));
+
+            // 2. Configura Botão ESQUERDO (Mask 1)
+            cornerstoneTools.setToolActiveForElement(el, leftTool, { mouseButtonMask: 1 });
+
+            // 3. Configura Botão DIREITO (Mask 2) - Padronizado
+            if (rightTool) {
+                cornerstoneTools.setToolActiveForElement(el, rightTool, { mouseButtonMask: 2 });
+            }
+
+            // 4. Configura WHEEL (Scroll) e TOUCH
+            // Se for o visualizador principal (Stack), Wheel = Scroll de fatias
+            if (el.id === 'dicomImage' && isStack) {
+                cornerstoneTools.setToolActiveForElement(el, 'StackScrollMouseWheel', {});
+            } else {
+                // Nos outros (Pano/Cortes), Wheel = Zoom
+                cornerstoneTools.setToolActiveForElement(el, 'ZoomMouseWheel', {});
+            }
+            
+            // Touch Padrão
+            cornerstoneTools.setToolActiveForElement(el, 'PanMultiTouch', {});
+            cornerstoneTools.setToolActiveForElement(el, 'ZoomTouchPinch', {});
+
+        } catch(e) { /* Ignora elementos não prontos */ }
+    });
+}
+
+    function resetToolButtons() {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active-tool'));
+    }
+
+    function updateStackIndicator(e) {
+        // Atualiza Scout se necessário
+        if (currentPlane === 'oblique') {
+             const imageId = e.detail.image.imageId;
+             const parts = imageId.split(':');
+             if(parts.length > 2) {
+                 obliqueDepth = parseInt(parts[2]);
+                 updateScout();
+             }
+        }
+        
+        if(!isStack) return;
+        const stackState = cornerstoneTools.getToolState(e.target, 'stack');
+        if(!stackState || !stackState.data || !stackState.data[0]) return;
+        
+        const total = stackState.data[0].imageIds.length;
+        const current = stackState.data[0].currentImageIdIndex;
+        const thumb = document.getElementById('stackThumb');
+        if(thumb) thumb.style.top = ((current / (total - 1)) * 90) + '%';
+    }
+
+    function onImageRenderedOblique() {
+        if(currentPlane === 'oblique') updateScout();
+    }
+
+    // Sliders e Ajustes Visuais
+    function setupSliders() {
+        const ids = ['brightnessSlider', 'contrastSlider', 'sharpnessSlider', 'fineSharpnessSlider', 'rotationSlider'];
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.disabled = false;
+        });
+        
+        const range = safeState.maxPixel - safeState.minPixel;
+        brightnessRange = { min: safeState.minPixel - range, max: safeState.maxPixel + range };
+        contrastRange = { max: range * 4 };
+        
+        const bSlider = document.getElementById('brightnessSlider');
+        if(bSlider) {
+            bSlider.min = brightnessRange.min; bSlider.max = brightnessRange.max;
+            bSlider.value = (brightnessRange.max + brightnessRange.min) - safeState.wc;
+        }
+        const cSlider = document.getElementById('contrastSlider');
+        if(cSlider) {
+            cSlider.min = 1; cSlider.max = contrastRange.max;
+            cSlider.value = contrastRange.max - safeState.ww;
+        }
+    }
+
+    
+
+    function updateRotation() {
+        if(!loadedImage) return;
+        const val = parseInt(document.getElementById('rotationSlider').value);
+        const element = document.getElementById('dicomImage');
+        if (currentPlane === 'oblique') {
+            mprRotationAngle = val;
+            updateScout(); 
+            cornerstone.updateImage(element, true); 
+        } else {
+            const vp = cornerstone.getViewport(element);
+            vp.rotation = val;
+            cornerstone.setViewport(element, vp);
+        }
+    }
+
+function getActiveViewers() {
+    const viewers = [];
+    
+    // 1. Viewer Principal
+    const mainEl = document.getElementById('dicomImage');
+    if (mainEl && mainEl.offsetParent !== null) viewers.push(mainEl);
+
+    // 2. Viewer Panorâmico
+    const panoEl = document.getElementById('panoViewer');
+    if (panoEl && panoEl.offsetParent !== null) viewers.push(panoEl);
+
+    // 3. Cortes Transversais (Todos os que existirem)
+    const crossEls = document.querySelectorAll('.cross-section-item');
+    crossEls.forEach(el => viewers.push(el));
+
+    // 4. MPR (se estiverem visíveis)
+    ['mprAxial', 'mprSagittal', 'mprCoronal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.offsetParent !== null) viewers.push(el);
+    });
+
+    return viewers;
+}
+
+function updateBrightness() {
+    // Se não tiver volume carregado e nem imagem 2D, sai
+    if(!loadedImage && !volumeData) return;
+    
+    const val = parseFloat(document.getElementById('brightnessSlider').value);
+    // Calcula o novo Window Center
+    // Nota: brightnessRange deve ter sido calculado no setupSliders
+    const newWC = (brightnessRange.max + brightnessRange.min) - val;
+    
+    const viewers = getActiveViewers();
+
+    viewers.forEach(el => {
+        try {
+            const vp = cornerstone.getViewport(el);
+            if (vp) {
+                vp.voi.windowCenter = newWC;
+                cornerstone.setViewport(el, vp);
+            }
+        } catch (e) { /* Ignora elementos não inicializados */ }
+    });
+}
+
+function updateContrast() {
+    if(!loadedImage && !volumeData) return;
+    
+    const val = parseFloat(document.getElementById('contrastSlider').value);
+    // Calcula o novo Window Width
+    let newWW = contrastRange.max - val;
+    if(newWW < 1) newWW = 1;
+
+    const viewers = getActiveViewers();
+
+    viewers.forEach(el => {
+        try {
+            const vp = cornerstone.getViewport(el);
+            if (vp) {
+                vp.voi.windowWidth = newWW;
+                cornerstone.setViewport(el, vp);
+            }
+        } catch (e) { }
+    });
+}
+
+function updateSharpness() {
+    const valStd = parseInt(document.getElementById('sharpnessSlider')?.value || 0);
+    const valFine = parseInt(document.getElementById('fineSharpnessSlider')?.value || 0);
+    
+    // Matriz de convolução SVG
+    const feConvolve = document.getElementById('sharpnessMatrix');
+    
+    // Seleciona TODOS os canvas do Cornerstone na página
+    const canvases = document.querySelectorAll('.cornerstone-canvas');
+    
+    if (valStd === 0 && valFine === 0) { 
+        canvases.forEach(canvas => canvas.style.filter = 'none');
+        return; 
+    }
+    
+    const factor = (valStd * 0.3) + (valFine * 0.04);
+    const k = factor; 
+    const center = 1 + (4 * k);
+    const matrixValues = `0 -${k} 0 -${k} ${center} -${k} 0 -${k} 0`;
+    
+    if(feConvolve) { 
+        feConvolve.setAttribute('kernelMatrix', matrixValues); 
+        // Aplica o filtro em todos os canvas encontrados
+        canvases.forEach(canvas => {
+            canvas.style.filter = "url(#sharpnessFilter)";
+        });
+    }
+}
+
+    function resetAll() {
+        if(!loadedImage) return;
+        if (currentPlane !== 'axial') switchPlane('axial');
+        else {
+            const element = document.getElementById('dicomImage');
+            cornerstone.reset(element);
+            const vp = cornerstone.getViewport(element);
+            vp.voi.windowWidth = safeState.ww; vp.voi.windowCenter = safeState.wc;
+            cornerstone.setViewport(element, vp);
+        }
+        document.getElementById('sharpnessSlider').value = 0;
+        document.getElementById('fineSharpnessSlider').value = 0;
+        document.getElementById('rotationSlider').value = 0;
+        updateSharpness();
+    }
+
+  function toggleInvert() {
+    let elements = [];
+
+    if (isMPRMode) {
+        // Se estiver no MPR, aplica nas 3 telas
+        elements = [
+            document.getElementById('mprAxial'),
+            document.getElementById('mprSagittal'),
+            document.getElementById('mprCoronal')
+        ];
+    } else {
+        // Se estiver no modo normal, aplica na tela principal
+        elements = [document.getElementById('dicomImage')];
+    }
+
+    elements.forEach(element => {
+        if (!element) return;
+        const vp = cornerstone.getViewport(element);
+        if (vp) {
+            vp.invert = !vp.invert;
+            cornerstone.setViewport(element, vp);
+        }
+    });
+}
+
+    
+
+    function changeThickness(direction) {
+        if(!volumeData) return;
+        const step = volumeMeta.sliceThickness;
+        let val = planeSettings[currentPlane].thickness + (direction * step);
+        if (val < volumeMeta.sliceThickness) val = volumeMeta.sliceThickness;
+        planeSettings[currentPlane].thickness = val;
+        updateThicknessDisplay();
+        cornerstone.updateImage(document.getElementById('dicomImage'), true);
+    }
+
+    function updateThicknessDisplay() {
+        if(!volumeData) return;
+        document.getElementById('thicknessDisplay').innerText = planeSettings[currentPlane].thickness.toFixed(1);
+        document.getElementById('thicknessControl').style.display = 'flex';
+    }
+
+    function updateScoutLevel(val) {
+        if(!volumeData) return;
+        scoutZLevel = Math.floor((val / 100) * (volumeMeta.z - 1));
+        updateScout();
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('errorLog');
+        if(el) { el.innerText = msg; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 5000); }
+    }
+
+    // ======================================================================
+    // 5. LÓGICA MPR E VOLUME
+    // ======================================================================
+
+  async function buildVolume() {
+    const msg = document.getElementById('startMsg');
+    if (msg) {
+        msg.innerHTML = "🧠 Gerando Volume 3D...";
+        msg.style.display = 'block';
+    }
+
+    try {
+        const promises = mainStackIds.map(id => cornerstone.loadAndCacheImage(id));
+        let images = await Promise.all(promises);
+
+        if (images.length < 2) throw new Error("São necessárias pelo menos 2 imagens para construir um volume.");
+
+        const ref = images[Math.floor(images.length / 2)];
+        images = images.filter(img => img.rows === ref.rows && img.columns === ref.columns);
+
+        volumeMeta.x = ref.columns;
+        volumeMeta.y = ref.rows;
+        volumeMeta.z = images.length;
+        
+        // --- CÁLCULO DE RESOLUÇÃO PRECISO ---
+        let spacingXY = ref.columnPixelSpacing || ref.rowPixelSpacing || 1.0;
+        let spacingZ = ref.sliceThickness || spacingXY;
+
+        const img0 = images[0];
+        const img1 = images[1];
+        if (img0.imagePositionPatient && img1.imagePositionPatient) {
+            const zPos0 = parseFloat(img0.imagePositionPatient[2]);
+            const zPos1 = parseFloat(img1.imagePositionPatient[2]);
+            if (!isNaN(zPos0) && !isNaN(zPos1)) {
+                 spacingZ = Math.abs(zPos1 - zPos0);
+            }
+        }
+        
+        // Proteção para dados CBCT que podem ter metadados errados
+        if (spacingZ < 0.01 || spacingZ > 2.0) {
+            spacingZ = spacingXY;
+        }
+
+        volumeMeta.pixelSpacing = spacingXY;
+        volumeMeta.sliceThickness = spacingZ;
+        crossSectionCenterZ = volumeMeta.z / 2;
+
+        console.log(`Volume construído: ${volumeMeta.x}x${volumeMeta.y}x${volumeMeta.z}`);
+        console.log(`Resolução: XY=${spacingXY.toFixed(3)}mm, Z=${spacingZ.toFixed(3)}mm`);
+        
+        Object.keys(planeSettings).forEach(key => {
+            planeSettings[key].thickness = volumeMeta.sliceThickness;
+        });
+
+        const totalSize = volumeMeta.x * volumeMeta.y * volumeMeta.z;
+        volumeData = new Int16Array(totalSize);
+
+        const slope = (ref.slope !== undefined) ? ref.slope : 1;
+        const intercept = (ref.intercept !== undefined) ? ref.intercept : 0;
+
+        let gMin = Infinity, gMax = -Infinity;
+
+        for (let z = 0; z < volumeMeta.z; z++) {
+            const pixelData = images[z].getPixelData();
+            const offset = z * volumeMeta.x * volumeMeta.y;
+            
+            for (let i = 0; i < pixelData.length; i++) {
+                let val = (pixelData[i] * slope) + intercept;
+                if (val > 32767) val = 32767;
+                if (val < -32768) val = -32768;
+                volumeData[offset + i] = val;
+
+                if (i % 100 === 0) {
+                    if (val < gMin) gMin = val;
+                    if (val > gMax) gMax = val;
+                }
+            }
+        }
+
+        volumeMeta.min = gMin;
+        volumeMeta.max = gMax;
+
+        if(msg) msg.style.display = 'none';
+        console.log("Volume construído com sucesso. Range:", gMin, gMax);
+        initMPRThicknessSelectors();
+        
+    } catch (err) {
+        console.error("Erro ao construir volume:", err);
+        if (msg) msg.innerHTML = "Erro ao gerar volume: " + err.message;
+    }
+}
+
+    async function switchPlane(plane) {
+        if (!isStack || mainStackIds.length < 2) { showError("Volume insuficiente."); return; }
+        const element = document.getElementById('dicomImage');
+        
+        if (plane === 'oblique') {
+            element.classList.add('view-oblique-mode');
+            document.getElementById('scoutContainer').style.display = 'flex';
+        } else {
+            element.classList.remove('view-oblique-mode');
+            document.getElementById('scoutContainer').style.display = 'none';
+        }
+        cornerstone.resize(element);
+
+        if (!volumeData) await buildVolume();
+
+        document.getElementById('rotationSlider').value = 0;
+        document.getElementById('rotationSlider').disabled = (plane !== 'oblique');
+
+        let newIds = [];
+        currentPlane = plane;
+        updatePlaneButtons(plane);
+        updateThicknessDisplay();
+
+        if (plane === 'axial') newIds = Array.from({length: volumeMeta.z}, (_, i) => `mpr:axial:${i}`);
+        else if (plane === 'coronal') newIds = Array.from({length: volumeMeta.y}, (_, i) => `mpr:coronal:${i}`);
+        else if (plane === 'sagittal') newIds = Array.from({length: volumeMeta.x}, (_, i) => `mpr:sagittal:${i}`);
+        else if (plane === 'oblique') {
+             mprRotationAngle = 0; obliqueDepth = 0; scoutZLevel = Math.floor(volumeMeta.z/2);
+             document.getElementById('scoutLevelSlider').value = 50;
+             const diag = Math.floor(Math.sqrt(volumeMeta.x**2 + volumeMeta.y**2));
+             newIds = Array.from({length: diag}, (_, i) => `mpr:oblique:${i - diag/2}`);
+             updateScout();
+        }
+
+        const centerIdx = Math.floor(newIds.length/2);
+        cornerstone.loadImage(newIds[centerIdx]).then(image => {
+            cornerstone.displayImage(element, image);
+            const stack = { currentImageIdIndex: centerIdx, imageIds: newIds };
+            cornerstoneTools.addStackStateManager(element, ['stack']);
+            cornerstoneTools.addToolState(element, 'stack', stack);
+            activateStackMode();
+        });
+    }
+
+    function updatePlaneButtons(active) {
+        // Remove a classe 'active-plane' de todos os toggles de plano
+        ['btnAxial', 'btnCoronal', 'btnSagittal', 'btnOblique'].forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.classList.remove('active-plane');
+        });
+        
+        // Adiciona ao selecionado
+        const btn = document.getElementById('btn' + active.charAt(0).toUpperCase() + active.slice(1));
+        if(btn) btn.classList.add('active-plane');
+    }
+
+    // Loader Customizado RaySum (Otimizado)
+    cornerstone.registerImageLoader('mpr', (imageId) => {
+        if(!volumeData) return { promise: Promise.reject("No Volume"), cancelFn: ()=>{} };
+        
+        const parts = imageId.split(':');
+        const plane = parts[1]; 
+        const index = parseInt(parts[2]); 
+        
+        // Definição das Dimensões da Imagem de Saída
+        let width, height;
+        if(plane === 'axial') { width=volumeMeta.x; height=volumeMeta.y; }
+        else if(plane === 'coronal') { width=volumeMeta.x; height=volumeMeta.z; }
+        else if(plane === 'sagittal') { width=volumeMeta.y; height=volumeMeta.z; }
+        else { 
+            // Oblique
+            width=Math.ceil(Math.sqrt(volumeMeta.x**2 + volumeMeta.y**2)); 
+            height=volumeMeta.z; 
+        }
+
+        const generatePixels = () => {
+            const data = new Int16Array(width * height);
+            
+            // Pega a espessura definida no select e converte para "passos" (voxels)
+            const thick = planeSettings[plane].thickness;
+            // Garante pelo menos 1 passo
+            const steps = Math.max(1, Math.floor(thick / volumeMeta.sliceThickness));
+            
+            // Função auxiliar segura para pegar voxel (retorna ar se fora do limite)
+            const getVoxel = (x,y,z) => {
+                // Arredonda para inteiro pois as coordenadas podem vir quebradas do obliquo
+                const ix = Math.floor(x);
+                const iy = Math.floor(y);
+                const iz = Math.floor(z);
+                
+                if(ix<0||ix>=volumeMeta.x||iy<0||iy>=volumeMeta.y||iz<0||iz>=volumeMeta.z) return -1000;
+                return volumeData[iz*volumeMeta.x*volumeMeta.y + iy*volumeMeta.x + ix];
+            };
+
+            for(let h=0; h<height; h++) {
+                for(let w=0; w<width; w++) {
+                    let sum = 0;
+                    
+                    // Coordenada Base do Pixel
+                    let basePathX, basePathY, basePathZ;
+
+                    if(plane === 'axial') { 
+                        basePathZ=index; basePathX=w; basePathY=h; 
+                    }
+                    else if(plane === 'coronal') { 
+                        basePathZ=(volumeMeta.z-1)-h; basePathY=index; basePathX=w; 
+                    }
+                    else if(plane === 'sagittal') { 
+                        basePathZ=(volumeMeta.z-1)-h; basePathX=index; basePathY=w; 
+                    }
+                    else if(plane === 'oblique') {
+                        const angle = (mprRotationAngle * Math.PI)/180;
+                        const u = w - width/2;
+                        basePathX = (volumeMeta.x/2) + (u*Math.cos(angle)) - (index*Math.sin(angle));
+                        basePathY = (volumeMeta.y/2) + (u*Math.sin(angle)) + (index*Math.cos(angle));
+                        basePathZ = (volumeMeta.z-1)-h;
+                    }
+
+                    // --- LOOP DE ESPESSURA (A CORREÇÃO MÁGICA) ---
+                    // Agora iteramos 'steps' vezes somando os pixels vizinhos na direção correta
+                    for(let k=0; k < steps; k++) {
+                        // Centraliza a amostragem (ex: se steps=5, vai de -2 a +2)
+                        // Se preferir empilhar para frente, use apenas '+ k'
+                        const offset = k - Math.floor(steps/2); 
+
+                        let sampleX = basePathX;
+                        let sampleY = basePathY;
+                        let sampleZ = basePathZ;
+
+                        if (plane === 'axial') {
+                            sampleZ += offset; // Axial engrossa no eixo Z
+                        } else if (plane === 'coronal') {
+                            sampleY += offset; // Coronal engrossa no eixo Y (Profundidade)
+                        } else if (plane === 'sagittal') {
+                            sampleX += offset; // Sagital engrossa no eixo X (Lateral)
+                        } 
+                        // Nota: Obliquo complexo requer vetor normal, mantemos simples sem espessura por performance
+
+                        sum += getVoxel(sampleX, sampleY, sampleZ);
+                    }
+
+                    // Média final
+                    data[h*width+w] = sum / steps;
+                }
+            }
+            return data;
+        };
+
+        return {
+            promise: Promise.resolve({
+                imageId: imageId, 
+                minPixelValue: volumeMeta.min, 
+                maxPixelValue: volumeMeta.max,
+                slope: 1.0, 
+                intercept: 0, 
+                windowCenter: safeState.wc, 
+                windowWidth: safeState.ww,
+                rows: height, 
+                columns: width, 
+                height: height, 
+                width: width,
+                columnPixelSpacing: volumeMeta.pixelSpacing, 
+                rowPixelSpacing: volumeMeta.sliceThickness, 
+                invert: false, 
+                sizeInBytes: width * height * 2, 
+                getPixelData: generatePixels 
+            }), 
+            cancelFn: () => {}
+        };
+    });
+
+    function updateScout() {
+        if(!volumeData) return;
+        const c = document.getElementById('scoutCanvas');
+        const ctx = c.getContext('2d');
+        c.width = volumeMeta.x; c.height = volumeMeta.y;
+        
+        const z = scoutZLevel;
+        const offset = z * volumeMeta.x * volumeMeta.y;
+        const img = ctx.createImageData(volumeMeta.x, volumeMeta.y);
+        
+        // Renderiza corte axial simples
+        for(let i=0; i<img.data.length; i+=4) {
+            const val = volumeData[offset + (i/4)];
+            const norm = ((val - safeState.minPixel)/(safeState.maxPixel-safeState.minPixel))*255;
+            img.data[i]=norm; img.data[i+1]=norm; img.data[i+2]=norm; img.data[i+3]=255;
+        }
+        ctx.putImageData(img, 0, 0);
+
+        // Desenha linha de corte
+        if(currentPlane === 'oblique') {
+            const cx = c.width/2; const cy = c.height/2;
+            const rad = (mprRotationAngle * Math.PI) / 180;
+            const ox = cx - (obliqueDepth * Math.sin(rad));
+            const oy = cy + (obliqueDepth * Math.cos(rad));
+            
+            ctx.beginPath();
+            ctx.strokeStyle = '#fbc531'; ctx.lineWidth=3;
+            ctx.moveTo(ox - 100*Math.cos(rad), oy - 100*Math.sin(rad));
+            ctx.lineTo(ox + 100*Math.cos(rad), oy + 100*Math.sin(rad));
+            ctx.stroke();
+        }
+    }
+
+    // ======================================================================
+    // 6. MPR WORKSTATION MODE (GRID)
+    // ======================================================================
+    function toggleMPRMode() {
+        if (!volumeData) { showError("Carregue um volume primeiro."); return; }
+        const main = document.getElementById('dicomImage');
+        const mpr = document.getElementById('mprWorkstation');
+        const btn = document.getElementById('btnMPR');
+        const controls = document.querySelector('.overlay-controls');
+        
+        if (isMPRMode) {
+            mpr.style.display = 'none'; main.style.display = 'block';
+            if(controls) controls.style.display = 'flex';
+            btn.classList.remove('active-mpr');
+            isMPRMode = false;
+            cornerstone.resize(main);
+        } else {
+            main.style.display = 'none'; mpr.style.display = 'grid';
+            if(controls) controls.style.display = 'none';
+            btn.classList.add('active-mpr');
+            isMPRMode = true;
+            initMPRViewports();
+        }
+    }
+// ==========================================================
+// 🎯 FERRAMENTA MPR CROSSHAIR & TRIANGULAÇÃO
+// ==========================================================
+
+
+
+// ==========================================================
+// 🎯 MÓDULO MIRA (CROSSHAIR) - V2.0 (COM ROTAÇÃO E BRILHO)
+// ==========================================================
+
+// Variáveis Globais da Mira
+
+let isMouseDown = false; 
+let interactionMode = 'none'; // 'move' ou 'rotate'
+let lastMouseAngle = 0; // Para calcular a rotação
+
+// 1. GERENCIADOR DE EVENTOS DO MOUSE (INTELIGENTE)
+function handleCrosshairInput(e) {
+    // Se a mira não está ativa ou o mouse não está pressionado (e não é toque), sai.
+    if (!isCrosshairActive || !volumeMeta.x) return;
+    if (e.type === 'mousemove' && !isMouseDown) return;
+
+    // Se o modo não for mover (ex: clique passou direto para régua), não faz nada aqui
+    if (interactionMode !== 'move') return;
+
+    // Previne comportamento padrão apenas se estivermos movendo a mira
+    e.preventDefault();
+    
+    const element = e.currentTarget;
+    
+    // Normaliza coordenadas (Mouse vs Touch)
+    let pageX, pageY;
+    if (e.type.startsWith('touch')) {
+        pageX = e.touches[0].pageX;
+        pageY = e.touches[0].pageY;
+    } else {
+        pageX = e.pageX;
+        pageY = e.pageY;
+    }
+
+    // --- MODO MOVER (Deslocar a mira) ---
+    const imageCoords = cornerstone.pageToPixel(element, pageX, pageY);
+    const x = Math.round(imageCoords.x);
+    const y = Math.round(imageCoords.y);
+
+    // Atualiza coordenadas do volume (Voxel)
+    if (element.id === 'mprAxial') {
+        crosshairState.x = x; crosshairState.y = y;
+    } else if (element.id === 'mprCoronal') {
+        crosshairState.x = x; crosshairState.z = (volumeMeta.z - 1) - y;
+    } else if (element.id === 'mprSagittal') {
+        crosshairState.y = x; crosshairState.z = (volumeMeta.z - 1) - y;
+    }
+
+    // Limites (Clamp) para não sair da imagem
+    crosshairState.x = Math.max(0, Math.min(crosshairState.x, volumeMeta.x - 1));
+    crosshairState.y = Math.max(0, Math.min(crosshairState.y, volumeMeta.y - 1));
+    crosshairState.z = Math.max(0, Math.min(crosshairState.z, volumeMeta.z - 1));
+
+    synchronizeViews();
+}
+
+// Início do Clique: Decide se vai MOVER ou ROTACIONAR
+function onCrosshairDown(e) { 
+    // Ignora botão direito (deixa o menu ou brilho funcionarem)
+    if (e.button === 2) return;
+
+    const element = e.currentTarget;
+
+    // --- CÁLCULO DA POSIÇÃO ---
+    const rect = element.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    // Pega a posição atual da mira em Pixels da tela
+    let voxelX, voxelY;
+    if (element.id === 'mprAxial') { voxelX = crosshairState.x; voxelY = crosshairState.y; }
+    else if (element.id === 'mprCoronal') { voxelX = crosshairState.x; voxelY = (volumeMeta.z - 1) - crosshairState.z; }
+    else if (element.id === 'mprSagittal') { voxelX = crosshairState.y; voxelY = (volumeMeta.z - 1) - crosshairState.z; }
+
+    const canvasCoords = cornerstone.pixelToCanvas(element, { x: voxelX, y: voxelY });
+    
+    // Calcula a distância do clique até o centro da mira
+    const dist = Math.sqrt(Math.pow(mouseX - canvasCoords.x, 2) + Math.pow(mouseY - canvasCoords.y, 2));
+
+    // --- LÓGICA DE DECISÃO ---
+    // Se o clique for próximo ao centro (30px), ativamos o movimento da mira
+    if (dist < 30) {
+        // Bloqueia outras ferramentas (Régua, Zoom, etc.)
+        e.preventDefault();
+        e.stopImmediatePropagation(); 
+
+        interactionMode = 'move';
+        isMouseDown = true;
+        element.style.cursor = 'default';
+        
+        // Inicia o movimento
+        handleCrosshairInput(e);
+    } 
+    else {
+        // SE CLICAR LONGE DA MIRA:
+        // Não fazemos NADA. Deixamos o evento passar.
+        // Isso permite que o Cornerstone ative a Régua, Texto ou Zoom.
+        return; 
+    }
+}
+function onCrosshairUp() { 
+    isMouseDown = false; 
+    interactionMode = 'none';
+    lastMouseAngle = null;
+    
+    // Reseta o cursor
+    ['mprAxial', 'mprSagittal', 'mprCoronal'].forEach(id => {
+        const el = document.getElementById(id);
+        if(el) el.style.cursor = 'default';
+    });
+}
+
+
+// 2. SINCRONIZAÇÃO DAS TELAS
+function synchronizeViews() {
+    const configs = [
+        { id: 'mprAxial',    sliceIndex: crosshairState.z },
+        { id: 'mprSagittal', sliceIndex: crosshairState.x },
+        { id: 'mprCoronal',  sliceIndex: crosshairState.y }
+    ];
+
+    configs.forEach(conf => {
+        const el = document.getElementById(conf.id);
+        if(!el) return;
+        
+        const stackData = cornerstoneTools.getToolState(el, 'stack');
+        if (stackData && stackData.data && stackData.data[0]) {
+            const targetIndex = Math.round(conf.sliceIndex);
+            const maxIndex = stackData.data[0].imageIds.length - 1;
+            const safeIndex = Math.max(0, Math.min(targetIndex, maxIndex));
+
+            if (stackData.data[0].currentImageIdIndex !== safeIndex) {
+                if (typeof cornerstoneTools.scrollToIndex === 'function') {
+                    cornerstoneTools.scrollToIndex(el, safeIndex);
+                } else {
+                    cornerstone.loadAndCacheImage(stackData.data[0].imageIds[safeIndex]).then(image => {
+                        stackData.data[0].currentImageIdIndex = safeIndex;
+                        cornerstone.displayImage(el, image);
+                    });
+                }
+            }
+        }
+        cornerstone.updateImage(el); 
+    });
+}
+
+
+// 3. DESENHO DAS LINHAS (VISUAL)
+function onMPRImageRendered(e) {
+    if (!isCrosshairActive) return;
+    
+    const eventData = e.detail;
+    const ctx = eventData.canvasContext;
+    const element = eventData.element;
+    
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineWidth = 1; 
+    ctx.globalAlpha = 0.9;
+
+    let canvasX, canvasY;
+    let colorV, colorH; 
+
+    // Calcula posição visual das linhas
+    if (element.id === 'mprAxial') {
+        const coords = cornerstone.pixelToCanvas(element, { x: crosshairState.x, y: crosshairState.y });
+        canvasX = coords.x; canvasY = coords.y;
+        colorV = '#2ed573'; colorH = '#1e90ff';
+    } 
+    else if (element.id === 'mprCoronal') {
+        const screenY = (volumeMeta.z - 1) - crosshairState.z;
+        const coords = cornerstone.pixelToCanvas(element, { x: crosshairState.x, y: screenY });
+        canvasX = coords.x; canvasY = coords.y;
+        colorV = '#2ed573'; colorH = '#ff4757';
+    } 
+    else if (element.id === 'mprSagittal') {
+        const screenY = (volumeMeta.z - 1) - crosshairState.z;
+        const coords = cornerstone.pixelToCanvas(element, { x: crosshairState.y, y: screenY });
+        canvasX = coords.x; canvasY = coords.y;
+        colorV = '#1e90ff'; colorH = '#ff4757';
+    }
+
+    if (canvasX === undefined || isNaN(canvasX)) return;
+
+    const width = ctx.canvas.width;
+    const height = ctx.canvas.height;
+
+    // Desenha Linhas
+    ctx.beginPath(); ctx.strokeStyle = colorV;
+    ctx.moveTo(canvasX, 0); ctx.lineTo(canvasX, height); ctx.stroke();
+
+    ctx.beginPath(); ctx.strokeStyle = colorH;
+    ctx.moveTo(0, canvasY); ctx.lineTo(width, canvasY); ctx.stroke();
+    
+    // Desenha a "Zona de Clique" central (Target)
+    ctx.beginPath(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.arc(canvasX, canvasY, 12, 0, 2 * Math.PI); ctx.stroke(); // Círculo um pouco maior
+    
+    // Desenha um ponto central
+    ctx.beginPath(); ctx.fillStyle = '#fff';
+    ctx.arc(canvasX, canvasY, 2, 0, 2 * Math.PI); ctx.fill();
+}
+
+
+// 4. LÓGICA DO BOTÃO E ATIVAÇÃO
+function toggleCrosshair() {
+    isCrosshairActive = !isCrosshairActive;
+    
+    const btn = document.getElementById('btnCrosshair');
+    const elements = [
+        document.getElementById('mprAxial'), 
+        document.getElementById('mprSagittal'), 
+        document.getElementById('mprCoronal')
+    ];
+
+    // Centraliza a mira se for a primeira vez
+    if (isCrosshairActive && crosshairState.x === 0 && volumeMeta.x > 0) {
+        crosshairState.x = Math.floor(volumeMeta.x / 2);
+        crosshairState.y = Math.floor(volumeMeta.y / 2);
+        crosshairState.z = Math.floor(volumeMeta.z / 2);
+    }
+
+    if (isCrosshairActive) {
+        // --- ESTADO ATIVO ---
+        btn.style.background = '#2ed573';
+        btn.innerHTML = '<span style="font-size: 18px;">🎯</span> MIRA ATIVA';
+        btn.style.color = '#000';
+        btn.style.fontWeight = 'bold';
+
+        elements.forEach(el => {
+            if(!el) return;
+
+            // 1. Desativa ferramentas conflitantes
+            cornerstoneTools.setToolPassiveForElement(el, 'StackScroll');
+            cornerstoneTools.setToolPassiveForElement(el, 'Pan');
+            cornerstoneTools.setToolPassiveForElement(el, 'Zoom');
+            
+            // 2. CORREÇÃO DO BRILHO: 
+            // Primeiro tornamos Passiva para limpar qualquer vínculo com o botão esquerdo
+            cornerstoneTools.setToolPassiveForElement(el, 'Wwwc');
+            // Agora ativamos ESTRITAMENTE no botão direito (Mask 2)
+            cornerstoneTools.setToolActiveForElement(el, 'Wwwc', { mouseButtonMask: 2 });
+
+            // 3. Adiciona Listeners Nativos
+            // Usamos 'capture: true' para pegar o evento ANTES do Cornerstone
+            el.addEventListener('mousedown', onCrosshairDown, true); 
+            el.addEventListener('mousemove', handleCrosshairInput);
+            el.addEventListener('touchstart', onCrosshairDown, {passive: false, capture: true});
+            el.addEventListener('touchmove', handleCrosshairInput, {passive: false});
+            
+            el.removeEventListener('cornerstoneimagerendered', onMPRImageRendered); 
+            el.addEventListener('cornerstoneimagerendered', onMPRImageRendered);
+        });
+        
+        window.addEventListener('mouseup', onCrosshairUp);
+        window.addEventListener('touchend', onCrosshairUp);
+        
+        synchronizeViews();
+
+    } else {
+        // --- ESTADO INATIVO ---
+        btn.style.background = '#333';
+        btn.innerHTML = '<span style="font-size: 18px;">🎯</span> ATIVAR MIRA';
+        btn.style.color = '#fff';
+        btn.style.fontWeight = 'normal';
+
+        elements.forEach(el => {
+            if(!el) return;
+            // Remove listeners nativos
+            el.removeEventListener('mousedown', onCrosshairDown, true);
+            el.removeEventListener('mousemove', handleCrosshairInput);
+            el.removeEventListener('touchstart', onCrosshairDown, true);
+            el.removeEventListener('touchmove', handleCrosshairInput);
+            el.removeEventListener('cornerstoneimagerendered', onMPRImageRendered);
+            
+            // Restaura padrão: Wwwc no esquerdo
+            cornerstoneTools.setToolActiveForElement(el, 'Wwwc', { mouseButtonMask: 1 });
+            cornerstoneTools.setToolActiveForElement(el, 'StackScrollMouseWheel', {}); // Garante scroll
+            
+            cornerstone.updateImage(el); 
+        });
+        
+        window.removeEventListener('mouseup', onCrosshairUp);
+        window.removeEventListener('touchend', onCrosshairUp);
+        isMouseDown = false;
+    }
+}
+
+
+    function initMPRViewports() {
+    // Reseta estado da mira ao abrir MPR
+    isCrosshairActive = false;
+    crosshairState = { x: 0, y: 0, z: 0 };
+    
+    // Reseta visual do botão
+    const btn = document.getElementById('btnCrosshair');
+    if(btn) {
+        btn.style.background = '#333';
+        btn.innerHTML = '<span style="font-size: 18px;">🎯</span> ATIVAR MIRA';
+        btn.style.color = '#fff';
+    }
+
+    const planes = [
+        { id:'mprAxial', t:'axial', max:volumeMeta.z },
+        { id:'mprSagittal', t:'sagittal', max:volumeMeta.x },
+        { id:'mprCoronal', t:'coronal', max:volumeMeta.y }
+    ];
+
+    const sync = new cornerstoneTools.Synchronizer('cornerstoneimagerendered', cornerstoneTools.wwwcSynchronizer);
+
+    planes.forEach(p => {
+        const el = document.getElementById(p.id);
+        try { cornerstone.enable(el); } catch(e){}
+        
+        // Remove listeners antigos se houver (para não duplicar linhas)
+        el.removeEventListener('cornerstoneimagerendered', onMPRImageRendered);
+
+        const ids = Array.from({length:p.max}, (_,i) => `mpr:${p.t}:${i}`);
+        const center = Math.floor(p.max/2);
+        
+        cornerstone.loadImage(ids[center]).then(img => {
+            cornerstone.displayImage(el, img);
+            
+            const stack = {currentImageIdIndex:center, imageIds:ids};
+            cornerstoneTools.addStackStateManager(el, ['stack']);
+            cornerstoneTools.addToolState(el, 'stack', stack);
+            
+            // Ferramentas Padrão (Sem Mira Inicialmente)
+            cornerstoneTools.setToolActiveForElement(el, 'StackScrollMouseWheel', {});
+            cornerstoneTools.setToolActiveForElement(el, 'Wwwc', {mouseButtonMask:1}); // Botão esq = Brilho
+            cornerstoneTools.setToolActiveForElement(el, 'ZoomTouchPinch', {});
+            
+            sync.add(el);
+        });
+    });
+}
+    // ======================================================================
+    // MÓDULO 3D VR MASTER (ENGINE VOLUMÉTRICA - IDÊNTICO AO APP2)
+    // ======================================================================
+
+    // Variáveis Globais do 3D
+    let renderer, scene, camera, controls;
+    let volumeMesh; // O cubo que contém o volume
+    let is3DInitialized = false;
+    let animationId = null;
+    let currentPreset = 'tooth'; // Preset inicial
+
+    // --- SHADERS GLSL (A MÁGICA DO APP2) ---
+    
+    // Vertex Shader: Calcula a posição da câmera relativa ao cubo
+    const vertexShaderVR = `
+        out vec3 vOrigin;
+        out vec3 vDirection;
+        void main() {
+            // Transforma a posição da câmera para o espaço local do objeto
+            vOrigin = vec3(inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+            vDirection = position - vOrigin;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `;
+
+    // Fragment Shader: Realiza o Raymarching pixel a pixel
+    const fragmentShaderVR = `
+        precision highp float;
+        precision highp sampler3D;
+
+        in vec3 vOrigin;
+        in vec3 vDirection;
+        out vec4 pc_fragColor;
+
+        // Uniforms enviados pelo JS
+        uniform sampler3D uVolume;            // A textura 3D com os dados DICOM
+        uniform sampler2D uTransferFunction;  // A tabela de cores (LUT)
+        uniform float uThreshold;             // Valor de corte (cerca o que é visível)
+        uniform float uLightIntensity;        // Brilho da luz
+        uniform float uSteps;                 // Qualidade (passos do raio)
+        uniform float uDensity;               // Multiplicador de opacidade
+        uniform int uStyle;                   // 0 = Normal, 1 = MIP
+
+        // Função de Ruído para Jittering (Suaviza fatias)
+        float rand(vec2 co){
+            return fract(sin(dot(co.xy ,vec2(12.9898,78.233))) * 43758.5453);
+        }
+
+        // Calcula entrada e saída do raio no cubo unitário
+        vec2 hitBox(vec3 orig, vec3 dir) {
+            const vec3 box_min = vec3(-0.5);
+            const vec3 box_max = vec3(0.5);
+            vec3 inv_dir = 1.0 / dir;
+            vec3 tmin = min((box_min - orig) * inv_dir, (box_max - orig) * inv_dir);
+            vec3 tmax = max((box_min - orig) * inv_dir, (box_max - orig) * inv_dir);
+            float t0 = max(tmin.x, max(tmin.y, tmin.z));
+            float t1 = min(tmax.x, min(tmax.y, tmax.z));
+            return vec2(t0, t1);
+        }
+
+        // Calcula a normal (inclinação) da superfície para iluminar
+        vec3 getNormal(vec3 p) {
+            float eps = 0.01; 
+            return normalize(vec3(
+                texture(uVolume, p + vec3(eps, 0, 0)).r - texture(uVolume, p - vec3(eps, 0, 0)).r,
+                texture(uVolume, p + vec3(0, eps, 0)).r - texture(uVolume, p - vec3(0, eps, 0)).r,
+                texture(uVolume, p + vec3(0, 0, eps)).r - texture(uVolume, p - vec3(0, 0, eps)).r
+            ));
+        }
+
+        void main(){
+            vec3 rayDir = normalize(vDirection);
+            vec2 bounds = hitBox(vOrigin, rayDir);
+            
+            // Se o raio não atinge o cubo, descarta o pixel
+            if (bounds.x > bounds.y) discard;
+
+            bounds.x = max(bounds.x, 0.0);
+            
+            // JITTERING: Adiciona ruído inicial para esconder degraus
+            float noise = rand(gl_FragCoord.xy);
+            
+            vec3 inc = 1.0 / abs(rayDir);
+            float delta = min(inc.x, min(inc.y, inc.z)) / uSteps;
+            
+            // Ponto inicial com jitter
+            vec3 p = vOrigin + (bounds.x + noise * delta) * rayDir;
+
+            vec4 color = vec4(0.0);
+            vec3 lightDir = normalize(vec3(0.5, 0.5, 1.0)); // Luz vindo da frente/cima
+
+            // Loop principal do Raymarching
+            for (float t = bounds.x; t < bounds.y; t += delta) {
+                vec3 coord = p + 0.5; // Coordenadas de textura 0..1
+                
+                // Lê o valor de densidade do voxel
+                float val = texture(uVolume, coord).r;
+
+                if (val > uThreshold) {
+                    // Busca a cor na Transfer Function
+                    vec4 src = texture(uTransferFunction, vec2(val, 0.5));
+                    
+                    // Se o voxel tiver cor visível
+                    if (src.a > 0.01) { 
+                        // Cálculos de Iluminação (Phong)
+                        vec3 normal = getNormal(coord);
+                        float diffuse = max(dot(normal, lightDir), 0.0);
+                        
+                        // Especularidade (Brilho) apenas em tecidos duros
+                        float specular = 0.0;
+                        if (val > 0.6) { 
+                            vec3 viewDir = normalize(-rayDir);
+                            vec3 reflectDir = reflect(-lightDir, normal);
+                            specular = pow(max(dot(viewDir, reflectDir), 0.0), 16.0);
+                        }
+                        
+                        // Combina Ambiente + Difusa + Especular
+                        vec3 ambient = vec3(0.45); 
+                        vec3 shading = ambient + (diffuse * 0.65) + (specular * 0.7);
+                        src.rgb *= shading * uLightIntensity;
+                        
+                        // Aplica densidade global
+                        src.a *= uDensity;
+                        if(src.a > 1.0) src.a = 1.0;
+                    }
+
+                    // Acumulação de cor (Front-to-Back Blending)
+                    src.rgb *= src.a;
+                    color = color + src * (1.0 - color.a);
+                    
+                    // Early Ray Termination: Se já está opaco, para de processar
+                    if (color.a > 0.99) break; 
+                }
+                
+                // Avança o raio
+                p += rayDir * delta;
+            }
+
+            if (color.a == 0.0) discard;
+            pc_fragColor = color;
+        }
+    `;
+
+    // --- FUNÇÃO DE INICIALIZAÇÃO DO 3D ---
+    async function init3DView() {
+        // Verifica se o volume existe. Se não, tenta construir (ex: se o usuário foi direto pro 3D)
+        if (!volumeData || volumeData.length === 0) {
+            if (mainStackIds.length > 0) {
+                // Assume que a função buildVolume existe no seu script principal
+                if(typeof buildVolume === 'function') await buildVolume();
+                else { alert("Erro: Função buildVolume não encontrada."); return; }
+            }
+            else { alert("Abra um exame primeiro."); return; }
+        }
+
+        // Mostra o container
+        document.getElementById('container3D').style.display = 'block';
+
+        // Se já foi inicializado antes, apenas reinicia a animação
+        if (is3DInitialized) {
+            if (!animationId) animate();
+            return;
+        }
+
+        // Setup do Three.js
+        const container = document.getElementById('container3D');
+        const canvas = document.createElement('canvas');
+        
+        // Contexto WebGL2 é obrigatório para Texture3D
+        const context = canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: "high-performance" });
+        if (!context) { alert("Seu navegador não suporta WebGL2, necessário para este 3D."); return; }
+
+        renderer = new THREE.WebGLRenderer({ canvas: canvas, context: context, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // Otimização de DPI
+        container.appendChild(renderer.domElement);
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 2); 
+        camera.up.set(0, 1, 0); 
+
+        // Controles de Órbita (Mouse)
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; // Movimento suave
+        controls.dampingFactor = 0.08;
+        controls.rotateSpeed = 1.0;
+        controls.enablePan = true;
+        
+        // Criação das Texturas
+        const texture = createVolumeTexture();
+        const transferTexture = createTransferTexture();
+
+        // Material com Shader Customizado
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                uVolume: { value: texture },
+                uTransferFunction: { value: transferTexture },
+                uThreshold: { value: 0.15 },      // Valor padrão
+                uLightIntensity: { value: 1.5 },  // Valor padrão
+                uSteps: { value: 150.0 },         // Valor padrão (Slider Suavização)
+                uDensity: { value: 1.0 },         // Valor padrão
+                uStyle: { value: 0 }
+            },
+            vertexShader: vertexShaderVR,
+            fragmentShader: fragmentShaderVR,
+            side: THREE.BackSide, // Renderiza a parte de trás do cubo para o raymarching funcionar de fora pra dentro
+            transparent: true,
+            glslVersion: THREE.GLSL3
+        });
+
+        // Geometria (Cubo Unitário)
+        const geometry = new THREE.BoxGeometry(1, 1, 1);
+        volumeMesh = new THREE.Mesh(geometry, material);
+
+        // Ajuste da Escala Física (Respeita o Pixel Spacing do DICOM)
+        const physX = volumeMeta.x * volumeMeta.pixelSpacing;
+        const physY = volumeMeta.y * volumeMeta.pixelSpacing;
+        const physZ = volumeMeta.z * volumeMeta.sliceThickness;
+        const maxDim = Math.max(physX, physY, physZ);
+        // Normaliza para caber no cubo 1x1x1 mas mantendo proporção
+        volumeMesh.scale.set(physX/maxDim, physY/maxDim, physZ/maxDim);
+        
+        // Rotaciona para ficar de pé (axial costuma vir deitado no Three.js)
+        volumeMesh.rotation.x = -Math.PI / 2;
+
+        scene.add(volumeMesh);
+
+        // Aplica o preset inicial
+        setVRPreset('tooth'); 
+
+        is3DInitialized = true;
+        animate();
+        
+        // Listener de redimensionamento da janela
+        window.addEventListener('resize', onWindowResize, false);
+    }
+
+    // --- FUNÇÕES AUXILIARES DE TEXTURA ---
+
+    function createVolumeTexture() {
+        const size = volumeMeta.x * volumeMeta.y * volumeMeta.z;
+        const data = new Uint8Array(size);
+        
+        // Normalização dos dados (Int16 -> Uint8)
+        let minVal = volumeMeta.min;
+        let maxVal = volumeMeta.max;
+        const range = maxVal - minVal;
+
+        for (let i = 0; i < size; i++) {
+            let val = volumeData[i];
+            // Normaliza entre 0 e 1
+            let norm = (val - minVal) / range;
+            if (norm < 0) norm = 0;
+            if (norm > 1) norm = 1;
+            // Converte para byte (0-255)
+            data[i] = Math.floor(norm * 255);
+        }
+
+        const tex = new THREE.DataTexture3D(data, volumeMeta.x, volumeMeta.y, volumeMeta.z);
+        tex.format = THREE.RedFormat; // Usa apenas 1 canal (Vermelho) para economizar memória
+        tex.type = THREE.UnsignedByteType;
+        tex.minFilter = THREE.LinearFilter; // Suavização linear
+        tex.magFilter = THREE.LinearFilter;
+        tex.unpackAlignment = 1;
+        return tex;
+    }
+
+    function createTransferTexture() {
+        // Cria um canvas 256x1 para servir como tabela de cores
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 1;
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    // Atualiza a tabela de cores baseada em "stops" (pontos de cor)
+    function updateTransferFunction(stops) {
+        if (!volumeMesh) return;
+        const tex = volumeMesh.material.uniforms.uTransferFunction.value;
+        const ctx = tex.image.getContext('2d');
+        
+        // Cria gradiente
+        const grad = ctx.createLinearGradient(0, 0, 256, 0);
+        stops.forEach(s => grad.addColorStop(s[0], s[1]));
+        
+        ctx.clearRect(0,0,256,1);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 1);
+        
+        tex.needsUpdate = true; // Avisa o Three.js para subir a textura pra GPU
+    }
+
+    // --- CONTROLES DE PRESETS E SLIDERS ---
+
+function setVRPreset(type) {
+        if (!volumeMesh) return;
+        currentPreset = type; 
+        
+        const tSlider = document.getElementById('thresholdSlider');
+        const dSlider = document.getElementById('densitySlider');
+        const lSlider = document.getElementById('lightSlider');
+        
+        volumeMesh.material.uniforms.uStyle.value = 0; // Reset modo normal
+
+        // --- DEFINIÇÃO DOS VALORES IDEAIS ---
+
+        // 1. HOROS / REALISTAS
+        if (type === 'horos') {
+            tSlider.value = 160; dSlider.value = 1.8; lSlider.value = 2.2;
+            updateVRThreshold(160);
+        }
+        else if (type === 'realistic') {
+            tSlider.value = 130; dSlider.value = 1.2; lSlider.value = 1.8;
+            updateVRThreshold(130);
+        }
+        else if (type === 'glossy') {
+            tSlider.value = 250; dSlider.value = 2.5; lSlider.value = 2.0;
+            updateVRThreshold(250);
+        }
+        else if (type === 'brown') {
+            tSlider.value = 160; dSlider.value = 1.5; lSlider.value = 1.4;
+            updateVRThreshold(160);
+        }
+        else if (type === 'tooth') {
+            tSlider.value = 150; dSlider.value = 1.0; lSlider.value = 1.5;
+            updateVRThreshold(150);
+        }
+
+        // 2. APARELHOS
+        else if (type === 'morita') { 
+            tSlider.value = 200; dSlider.value = 2.0; lSlider.value = 1.8;
+            updateVRThreshold(200);
+        }
+        else if (type === 'golden') { 
+            tSlider.value = 180; dSlider.value = 1.5; lSlider.value = 2.0;
+            updateVRThreshold(180);
+        }
+        else if (type === 'op3d') { 
+            tSlider.value = 90; dSlider.value = 0.6; lSlider.value = 1.2;
+            updateVRThreshold(90);
+        }
+
+        // 3. MOLES E VASCULAR
+        else if (type === 'soft_tissue') {
+            tSlider.value = 60; dSlider.value = 0.5; lSlider.value = 1.0;
+            updateVRThreshold(60);
+        }
+        else if (type === 'angiography') {
+            tSlider.value = 140; dSlider.value = 1.2; lSlider.value = 1.5;
+            updateVRThreshold(140);
+        }
+ else if (type === 'anatomical') {
+        // Threshold: 140 (Equilíbrio entre osso fino e dente)
+        // Density: 1.8 (Bem sólido, como osso seco)
+        // Light: 2.3 (Iluminação de estúdio forte para contraste)
+        tSlider.value = 140; 
+        dSlider.value = 1.8; 
+        lSlider.value = 2.3;
+        
+        updateVRThreshold(140);
+    }
+        // 4. UTILITÁRIOS
+        else if (type === 'glass') {
+            tSlider.value = 120; dSlider.value = 0.8; lSlider.value = 1.2;
+            updateVRThreshold(120);
+        }
+        else if (type === 'mip') {
+            tSlider.value = 100;
+            updateVRThreshold(100);
+            volumeMesh.material.uniforms.uStyle.value = 1; // Ativa MIP no Shader
+        }
+        
+        // Atualiza os sliders visuais
+        if(dSlider) updateVRDensity(dSlider.value);
+        if(lSlider) updateVRLight(lSlider.value);
+    }
+
+    // Função que cria as Cores (LUTs) baseada no Slider de Corte
+    function updateVRThreshold(val) {
+        const n = parseInt(val) / 1000.0;
+        
+        if(volumeMesh) {
+            volumeMesh.material.uniforms.uThreshold.value = n;
+            
+            // Se for MIP, sai (não usa cores)
+            if(volumeMesh.material.uniforms.uStyle.value === 1) return;
+
+            const start = n;
+            
+            // --- CRIAÇÃO DOS GRADIENTES ---
+            
+            if (currentPreset === 'horos') {
+                // Marrom Escuro -> Bege -> Creme -> Branco
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'], 
+                    [start + 0.02, 'rgba(139, 69, 19, 0.8)'],   
+                    [start + 0.10, 'rgba(210, 180, 140, 0.9)'], 
+                    [start + 0.25, 'rgba(255, 250, 205, 1.0)'], 
+                    [start + 0.40, 'rgba(255, 255, 255, 1.0)'],
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+
+             else if (currentPreset === 'anatomical') {
+            updateTransferFunction([
+                [0.0, 'rgba(0,0,0,0)'], 
+                [start, 'rgba(0,0,0,0)'],
+                
+                // 1. Sombras profundas / Cavidades (Marrom Café Escuro)
+                [start + 0.02, 'rgba(60, 50, 40, 0.9)'], 
+                
+                // 2. Osso Principal (Beige Acinzentado - "Osso Velho")
+                [start + 0.15, 'rgba(200, 190, 177, 1.0)'], 
+                
+                // 3. Transição Osso/Dente (Raízes Amareladas/Ocre)
+                [start + 0.35, 'rgba(214, 173, 122, 1.0)'], 
+                
+                // 4. Esmalte do Dente (Branco Floral Leitoso)
+                [start + 0.60, 'rgba(255, 252, 245, 1.0)'],
+                
+                // 5. Brilho máximo (Branco Puro)
+                [1.0, 'rgba(255, 255, 255, 1.0)']
+            ]);
+        }
+            else if (currentPreset === 'realistic') {
+                // Ocre -> Trigo -> Branco
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.02, 'rgba(218, 165, 32, 0.8)'], 
+                    [start + 0.15, 'rgba(245, 222, 179, 0.95)'], 
+                    [start + 0.40, 'rgba(255, 255, 240, 1.0)'], 
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'glossy') {
+                // Azul Claro -> Branco Puro
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'], 
+                    [start + 0.01, 'rgba(240, 248, 255, 0.5)'], 
+                    [start + 0.20, 'rgba(255, 255, 255, 1.0)'], 
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'brown') {
+                // Marrom -> Bege
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(101, 67, 33, 0.9)'], 
+                    [start + 0.2, 'rgba(160, 82, 45, 1.0)'],   
+                    [1.0, 'rgba(210, 180, 140, 1.0)'] 
+                ]);
+            }
+            else if (currentPreset === 'soft_tissue') {
+                // Rosa Pele -> Músculo -> Osso
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(210, 140, 140, 0.2)'], 
+                    [start + 0.15, 'rgba(255, 224, 189, 0.6)'], 
+                    [start + 0.35, 'rgba(250, 235, 215, 1.0)'], 
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'angiography') {
+                // Vermelho -> Osso
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(178, 34, 34, 0.6)'],
+                    [start + 0.20, 'rgba(255, 99, 71, 0.8)'],
+                    [start + 0.40, 'rgba(255, 228, 196, 1.0)'],
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'tooth') {
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'], 
+                    [start + 0.01, 'rgba(235, 215, 170, 0.9)'], 
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'morita') {
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.05, 'rgba(220, 220, 220, 0.9)'], 
+                    [1.0, 'rgba(255, 255, 255, 1.0)']
+                ]);
+            }
+            else if (currentPreset === 'golden') {
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(184, 134, 11, 0.8)'], 
+                    [start + 0.2, 'rgba(255, 215, 0, 1.0)'],   
+                    [1.0, 'rgba(255, 255, 240, 1.0)']          
+                ]);
+            }
+            else if (currentPreset === 'op3d') {
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(100, 149, 237, 0.3)'], 
+                    [start + 0.2, 'rgba(176, 224, 230, 0.6)'],  
+                    [1.0, 'rgba(240, 248, 255, 0.9)']           
+                ]);
+            }
+            else if (currentPreset === 'glass') {
+                updateTransferFunction([
+                    [0.0, 'rgba(0,0,0,0)'], [start, 'rgba(0,0,0,0)'],
+                    [start + 0.01, 'rgba(100, 200, 255, 0.1)'], 
+                    [start + 0.15, 'rgba(255, 100, 50, 0.5)'],  
+                    [1.0, 'rgba(255, 255, 255, 0.4)'] 
+                ]);
+            }
+        }
+    }
+    // Slider: Suavização (Steps)
+    function updateVRQuality(val) {
+        if(volumeMesh) volumeMesh.material.uniforms.uSteps.value = parseFloat(val);
+    }
+
+    // Slider: Densidade
+    function updateVRDensity(val) {
+        if(volumeMesh) volumeMesh.material.uniforms.uDensity.value = parseFloat(val);
+    }
+
+    // Slider: Luz
+    function updateVRLight(val) {
+        if(volumeMesh) volumeMesh.material.uniforms.uLightIntensity.value = parseFloat(val);
+    }
+
+    // Loop de Animação
+    function animate() {
+        if(document.getElementById('container3D').style.display === 'none') return;
+        animationId = requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function close3DView() {
+        document.getElementById('container3D').style.display = 'none';
+        if (animationId) {
+            cancelAnimationFrame(animationId);
+            animationId = null;
+            document.getElementById('btn3D').classList.remove('active-3d');
+        }
+    }
+
+   function init3DViewFromHeader() {
+        const btn = document.getElementById('btn3D');
+        // Alterna visualmente
+        if(btn.classList.contains('active-3d')) {
+             // Se já estava ativo (lógica de fechar se desejar, ou apenas re-iniciar)
+        } else {
+             btn.classList.add('active-3d');
+        }
+        init3DView();
+    }
+
+// --- LÓGICA DA PÍLULA DESLIZANTE (GLIDER) ---
+
+    function updateGliderPosition(targetBtn) {
+        const glider = document.getElementById('greenGlider');
+        if (!targetBtn || !glider) return;
+
+        // Calcula posição e largura do botão clicado
+        const width = targetBtn.offsetWidth;
+        const left = targetBtn.offsetLeft;
+
+        // Aplica à pílula verde
+        glider.style.width = width + 'px';
+        glider.style.transform = `translateX(${left}px)`; /* Usar transform é mais performático que 'left' */
+        glider.style.opacity = '1';
+
+        // Atualiza cores dos textos
+        document.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('active-state'));
+        targetBtn.classList.add('active-state');
+    }
+
+    // Função Unificada de Clique (Chama a lógica visual + lógica original)
+async function handleSegmentClick(btn, mode) {
+    // 1. Atualiza visual do botão
+    updateGliderPosition(btn);
+
+    // 2. Esconde tudo
+    document.getElementById('dicomImage').style.display = 'none';
+    document.getElementById('mprWorkstation').style.display = 'none';
+    document.getElementById('container3D').style.display = 'none';
+    document.getElementById('panoramicContainer').style.display = 'none';
+    isPanoMode = false;
+
+    // 3. Lógica por modo
+    if (mode === 'mpr') {
+        toggleMPRMode();
+    } 
+    else if (mode === '3d') {
+        document.getElementById('container3D').style.display = 'block';
+        init3DViewFromHeader();
+    } 
+    else if (mode === 'panoramic') {
+        // Verifica se volume existe
+        if (!volumeData) {
+            if (!mainStackIds || mainStackIds.length < 2) {
+                alert("Carregue o exame primeiro.");
+                return;
+            }
+            await buildVolume();
+        }
+
+        // Inicializa posição Z se estiver vazia
+        if (!crossSectionCenterZ || crossSectionCenterZ === 0) {
+            crossSectionCenterZ = Math.floor(volumeMeta.z / 2);
+        }
+
+        isPanoMode = true;
+        document.getElementById('panoramicContainer').style.display = 'flex';
+        
+        // Timeout para garantir que o DOM renderizou o container flex
+        setTimeout(() => {
+            if (panoElement) cornerstone.resize(panoElement);
+            
+            // Chama a função que desenha os scouts (Agora corrigida!)
+            updatePanoScouts(); 
+            
+            // Desenha o overlay da Pano
+            drawPanoOverlay();
+        }, 100);
+
+    } 
+    else {
+        // Modo Planar (Axial, Coronal, Sagital)
+        document.getElementById('dicomImage').style.display = 'block';
+        if (isMPRMode) toggleMPRMode();
+        await switchPlane(mode);
+    }
+}
+
+    // --- INICIALIZAÇÃO ---
+    // Adicione isso dentro do window.addEventListener('load', ...) ou logo no final do script
+    setTimeout(() => {
+        // Posiciona a pílula no Axial inicialmente
+        const btnDefault = document.getElementById('btnAxial');
+        if(btnDefault) updateGliderPosition(btnDefault);
+    }, 100);
+
+    // Listener para ajustar posição se a janela for redimensionada
+    window.addEventListener('resize', () => {
+        const activeBtn = document.querySelector('.segment-btn.active-state');
+        if(activeBtn) updateGliderPosition(activeBtn);
+    });
+
+    // ==========================================================
+// 🧊 DRAG AND DROP AVANÇADO (ARQUIVOS, ZIP E PASTAS)
+// ==========================================================
+
+
+
+// --- FUNÇÃO PARA ATUALIZAR O PREENCHIMENTO DO TRILHO ---
+    function updateSliderFill(el) {
+        // Calcula a porcentagem: (valor atual - minimo) / (maximo - minimo) * 100
+        // Se min ou max não existirem, assume 0 e 100
+        const min = el.min ? parseFloat(el.min) : 0;
+        const max = el.max ? parseFloat(el.max) : 100;
+        const val = el.value ? parseFloat(el.value) : 0;
+        
+        const percentage = ((val - min) / (max - min)) * 100;
+        
+        // Atualiza a variável CSS '--value' apenas neste elemento
+        el.style.setProperty('--value', percentage + '%');
+    }
+
+    // --- AUTO-INICIALIZAÇÃO ---
+    // Adicione isso no final do seu script ou dentro do window.onload
+    document.addEventListener('DOMContentLoaded', () => {
+        const sliders = document.querySelectorAll('.modern-slider');
+        
+        sliders.forEach(slider => {
+            // 1. Atualiza ao carregar a página
+            updateSliderFill(slider);
+            
+            // 2. Atualiza sempre que mover
+            slider.addEventListener('input', (e) => updateSliderFill(e.target));
+        });
+    });
+
+// --- LÓGICA DOS SELETORES DE ESPESSURA MPR ---
+
+    // 1. Preenche os menus com as opções baseadas no DICOM carregado
+    function initMPRThicknessSelectors() {
+        if (!volumeMeta || !volumeMeta.sliceThickness) return;
+
+        const nativeThick = volumeMeta.sliceThickness;
+        const selectors = document.querySelectorAll('.mpr-thickness-select');
+
+        // Opções desejadas
+        const optionsData = [
+            { val: nativeThick, label: `Nativo (${nativeThick.toFixed(2)}mm)` },
+            { val: 0.5, label: '0.5 mm' },
+            { val: 1.0, label: '1.0 mm' },
+            { val: 2.0, label: '2.0 mm' },
+            { val: 5.0, label: '5.0 mm' },
+            { val: 10.0, label: '10.0 mm' }, // Adicionei 10mm para MIP grosso
+            { val: 20.0, label: '20.0 mm' }
+        ];
+
+        selectors.forEach(sel => {
+            // Limpa opções antigas
+            sel.innerHTML = '';
+
+            optionsData.forEach(opt => {
+                // Cria a option
+                const option = document.createElement('option');
+                option.value = opt.val;
+                option.text = opt.label;
+                
+                // Se a opção for menor que o nativo (ex: 0.5mm num dicom de 3mm), 
+                // geralmente não faz sentido pois não há dados para interpolar no RaySum simples,
+                // mas deixaremos habilitado pois o código usa Math.max(1, ...).
+                
+                sel.appendChild(option);
+            });
+
+            // Seleciona o nativo por padrão
+            sel.value = nativeThick;
+        });
+    }
+
+    // 2. Aplica a mudança de espessura
+    function changeMPRThickness(selectEl, plane) {
+        if (!planeSettings || !planeSettings[plane]) return;
+
+        const val = parseFloat(selectEl.value);
+        planeSettings[plane].thickness = val;
+
+        // Identifica o elemento do canvas
+        const elementId = 'mpr' + plane.charAt(0).toUpperCase() + plane.slice(1); // ex: mprAxial
+        const element = document.getElementById(elementId);
+
+        if (element) {
+            // Invalida o cache para forçar o recalculo do RaySum (Média/MIP)
+            cornerstone.updateImage(element, true);
+        }
+    }
+    
+
+
+// --- FUNÇÃO SNAPSHOT 4K (VERSÃO AGRESSIVA PARA TEXTO GRANDE) ---
+    function capture4KSnapshot(sourceElementId, filenamePrefix) {
+        const sourceElement = document.getElementById(sourceElementId);
+        
+        let enabledElement;
+        try { enabledElement = cornerstone.getEnabledElement(sourceElement); } catch(e) {}
+        
+        if (!enabledElement || !enabledElement.image) {
+            alert("Erro: Imagem não carregada.");
+            return;
+        }
+
+        // Feedback de espera
+        document.body.style.cursor = 'wait';
+        const btn = document.querySelector(`#${sourceElementId}Wrapper .mpr-cam-btn`);
+        if(btn) btn.innerHTML = "⏳";
+
+        // 1. Definição da Resolução 4K
+        const width = 3840; 
+        const height = 2160;
+
+        // Container invisível
+        const tempContainer = document.createElement('div');
+        tempContainer.style.width = width + 'px';
+        tempContainer.style.height = height + 'px';
+        tempContainer.style.position = 'fixed';
+        tempContainer.style.top = '-10000px';
+        tempContainer.style.zIndex = '-9999'; 
+        document.body.appendChild(tempContainer);
+
+        // Habilita Cornerstone
+        cornerstone.enable(tempContainer);
+        cornerstone.displayImage(tempContainer, enabledElement.image);
+
+        // Copia Viewport
+        const sourceViewport = cornerstone.getViewport(sourceElement);
+        const tempViewport = cornerstone.getViewport(tempContainer);
+        Object.assign(tempViewport.voi, sourceViewport.voi);
+        tempViewport.invert = sourceViewport.invert;
+        tempViewport.rotation = sourceViewport.rotation;
+        tempViewport.hflip = sourceViewport.hflip;
+        tempViewport.vflip = sourceViewport.vflip;
+
+        cornerstone.fitToWindow(tempContainer);
+        cornerstone.setViewport(tempContainer, tempViewport);
+
+        // 2. Copia Ferramentas
+        const toolsToSync = ['Length', 'ArrowAnnotate']; 
+        toolsToSync.forEach(toolName => {
+            const toolState = cornerstoneTools.getToolState(sourceElement, toolName);
+            if (toolState && toolState.data) {
+                const dataCopy = JSON.parse(JSON.stringify(toolState.data));
+                cornerstoneTools.clearToolState(tempContainer, toolName);
+                dataCopy.forEach(data => cornerstoneTools.addToolState(tempContainer, toolName, data));
+                cornerstoneTools.setToolPassiveForElement(tempContainer, toolName);
+            }
+        });
+
+        // 3. Renderização com FORÇA BRUTA NOS TAMANHOS
+        setTimeout(() => {
+            // Salva configurações originais para restaurar depois
+            const oldFont = cornerstoneTools.textStyle.getFont();
+            const oldWidth = cornerstoneTools.toolStyle.getToolWidth();
+
+            try {
+                // --- AQUI ESTÁ A MUDANÇA ---
+                // Não calculamos fator. Definimos valores GIGANTES para 4K.
+                
+                // 1. Linhas grossas (8px)
+                cornerstoneTools.toolStyle.setToolWidth(8);
+                
+                // 2. Fonte Gigante (80px Arial)
+                // Usamos o setFont diretamente com a string CSS completa. É o método mais seguro.
+                cornerstoneTools.textStyle.setFont("bold 80px Arial");
+                
+                // Força redesenho da imagem com as novas configurações globais
+                cornerstone.updateImage(tempContainer);
+                
+                // --- Processamento do Canvas Final ---
+                const originalCanvas = tempContainer.querySelector('canvas');
+                const finalCanvas = document.createElement('canvas');
+                finalCanvas.width = width;
+                finalCanvas.height = height;
+                const ctx = finalCanvas.getContext('2d');
+
+                // Filtro de Nitidez (Sharpness)
+                const sharpnessVal = parseInt(document.getElementById('sharpnessSlider').value || 0);
+                const fineVal = parseInt(document.getElementById('fineSharpnessSlider').value || 0);
+                
+                if (sharpnessVal > 0 || fineVal > 0) {
+                    // Aplica o filtro SVG
+                    ctx.filter = 'url(#sharpnessFilter)';
+                } else {
+                    ctx.filter = 'none';
+                }
+
+                ctx.drawImage(originalCanvas, 0, 0);
+
+                // Download
+                const dataUrl = finalCanvas.toDataURL('image/jpeg', 0.95);
+                const link = document.createElement('a');
+                link.download = `DICOMobile_${filenamePrefix}_4K_${new Date().getTime()}.jpg`;
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+            } catch (err) {
+                console.error("Erro Snapshot:", err);
+                alert("Erro ao salvar: " + err.message);
+            } finally {
+                // --- RESTAURAÇÃO CRÍTICA ---
+                // Volta para os valores pequenos para a tela do computador
+                cornerstoneTools.toolStyle.setToolWidth(oldWidth);
+                cornerstoneTools.textStyle.setFont(oldFont);
+
+                // Limpeza
+                cornerstone.disable(tempContainer);
+                document.body.removeChild(tempContainer);
+                document.body.style.cursor = 'default';
+                if(btn) btn.innerHTML = "📷";
+                
+                // Força um update na tela original para garantir que as fontes não ficaram grandes lá
+                cornerstone.updateImage(sourceElement);
+            }
+        }, 300);
+    }
+
+    // ======================================================================
+// === MÓDULO PANORÂMICO E CORTES TRANSVERSAIS ===
+// ======================================================================
+
+// --- Eventos e Lógica da Curva Panorâmica ---
+
+function setupPanoramicEventListeners() {
+    const panoAxialCanvas = document.getElementById('canvasPanoAxial');
+    
+    panoAxialCanvas.addEventListener('mousemove', function(e) {
+        if (isDrawingCurve || curvePoints.length < 2) {
+            isCurveHovered = false;
+            return;
+        }
+        const rect = panoAxialCanvas.getBoundingClientRect();
+        const scaleX = volumeMeta.x / rect.width;
+        const scaleY = volumeMeta.y / rect.height;
+        const mx = (e.clientX - rect.left) * scaleX;
+        const my = (e.clientY - rect.top) * scaleY;
+        
+        let minDist = Infinity;
+        for (let p of curvePoints) {
+            const d = Math.sqrt(Math.pow(mx - p.x, 2) + Math.pow(my - p.y, 2));
+            if (d < minDist) minDist = d;
+        }
+        
+        const wasHovered = isCurveHovered;
+        isCurveHovered = (minDist < 15);
+        
+        if (wasHovered !== isCurveHovered) {
+            updatePanoScouts(); 
+            panoAxialCanvas.style.cursor = isCurveHovered ? 'pointer' : 'crosshair';
+        }
+
+        if (isDraggingCrossLines && densePointsGlobal.length > 0) {
+            let bestIdx = 0; let bestD = Infinity;
+            for(let i=0; i<densePointsGlobal.length; i++) {
+                const p = densePointsGlobal[i];
+                const d = Math.sqrt(Math.pow(mx - p.x, 2) + Math.pow(my - p.y, 2));
+                if(d < bestD) { bestD = d; bestIdx = i; }
+            }
+            crossSectionIndex = bestIdx;
+            updatePanoScouts(); 
+            renderCrossSections();
+        }
+    });
+
+    panoAxialCanvas.addEventListener('mousedown', function(e) {
+        if (!isDrawingCurve && densePointsGlobal.length > 0 && crossSectionGrid.rows > 0) {
+            isDraggingCrossLines = true;
+        }
+    });
+    
+    document.getElementById('panoAxialRef').addEventListener('dblclick', function() {
+        if(isDrawingCurve && curvePoints.length > 2) {
+            toggleDrawCurve(); 
+            generatePanoramic();
+        }
+    });
+}
+setupPanoramicEventListeners(); // Chama a função para ativar os listeners
+
+function toggleDrawCurve() {
+    isDrawingCurve = !isDrawingCurve;
+    const btn = document.getElementById('btnDrawCurve');
+    if (isDrawingCurve) {
+        btn.classList.add('active');
+        btn.innerText = "Finalizar (Duplo Clique)";
+        curvePoints = [];
+        densePointsGlobal = [];
+        updatePanoScouts();
+    } else {
+        btn.classList.remove('active');
+        btn.innerText = "✎ Nova Curva";
+    }
+}
+
+function onClickPanoAxial(e) {
+    if (!isDrawingCurve) return;
+    const rect = e.target.getBoundingClientRect();
+    const scaleX = volumeMeta.x / rect.width;
+    const scaleY = volumeMeta.y / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    curvePoints.push({x, y});
+    updatePanoScouts();
+}
+
+
+// --- Geração da Curva Suave (Spline) ---
+
+function getSplinePoints(points, stepSize = 1) {
+    if (points.length < 2) return [];
+    
+    const spline = [];
+    const p0 = points[0];
+    const pn = points[points.length - 1];
+    const controlPoints = [p0, ...points, pn];
+
+    for (let i = 0; i < controlPoints.length - 3; i++) {
+        const p1 = controlPoints[i];
+        const p2 = controlPoints[i + 1];
+        const p3 = controlPoints[i + 2];
+        const p4 = controlPoints[i + 3];
+
+        const dist = Math.sqrt(Math.pow(p3.x - p2.x, 2) + Math.pow(p3.y - p2.y, 2));
+        const steps = Math.max(Math.ceil(dist / stepSize), 1);
+
+        for (let t = 0; t < steps; t++) {
+            const st = t / steps;
+            const tt = st * st;
+            const ttt = tt * st;
+            const q1 = -ttt + 2 * tt - st;
+            const q2 = 3 * ttt - 5 * tt + 2;
+            const q3 = -3 * ttt + 4 * tt + st;
+            const q4 = ttt - tt;
+            const x = 0.5 * (p1.x * q1 + p2.x * q2 + p3.x * q3 + p4.x * q4);
+            const y = 0.5 * (p1.y * q1 + p2.y * q2 + p3.y * q3 + p4.y * q4);
+            spline.push({ x, y });
+        }
+    }
+    spline.push(points[points.length - 1]);
+    return spline;
+}
+
+
+// --- Funções de Renderização e Geração de Imagens ---
+
+function updatePanoScouts() {
+    // Se não estiver no modo pano ou não tiver volume carregado, sai
+    if (!isPanoMode || !volumeData) return;
+
+    // --- CONFIGURAÇÕES GERAIS ---
+    const w = volumeMeta.x; 
+    const h = volumeMeta.y;
+    
+    // Slider Z (Altura do Axial)
+    const zSlider = document.getElementById('panoZSlider');
+    const zPct = zSlider ? zSlider.value / 100 : 0.5;
+    const zCenterIndex = Math.floor(zPct * (volumeMeta.z - 1));
+    
+    // Inclinação e Rotação
+    const tiltEl = document.getElementById('panoTiltSlider');
+    const rotEl = document.getElementById('panoSagRotate'); // Verifique se o ID no HTML é este mesmo, ou 'rotationSlider'
+    
+    const tiltDeg = tiltEl ? parseInt(tiltEl.value) : 0;
+    const rotDeg = rotEl ? parseInt(rotEl.value) : 0;
+    
+    const radTilt = (tiltDeg * Math.PI) / 180;
+    const tanTilt = Math.tan(radTilt);
+    const sinTilt = Math.sin(radTilt);
+    const cosTilt = Math.cos(radTilt);
+
+    const radRot = (rotDeg * Math.PI) / 180; 
+    const sinRot = Math.sin(radRot);
+    const cosRot = Math.cos(radRot);
+
+    // Ajuste de Brilho/Contraste para os Scouts
+    const min = safeState.wc - (safeState.ww / 2);
+    const range = safeState.ww;
+
+    // ==========================================
+    // 1. DESENHAR SCOUT AXIAL (Direita)
+    // ==========================================
+    const cAxial = document.getElementById('canvasPanoAxial');
+    if (cAxial) {
+        const ctxAx = cAxial.getContext('2d');
+        // Define tamanho do canvas igual ao volume
+        cAxial.width = w; 
+        cAxial.height = h;
+        
+        const imgDataAx = ctxAx.createImageData(w, h);
+        const yCenter = h / 2;
+
+        // --- LOOP DE PIXELS (Recuperado) ---
+        for(let y=0; y < h; y++) {
+            const dz = (y - yCenter) * tanTilt;
+            let zSample = zCenterIndex + dz;
+            zSample = Math.max(0, Math.min(zSample, volumeMeta.z - 1));
+            
+            const offset = Math.floor(zSample) * w * h;
+            for(let x=0; x < w; x++) {
+                let val = volumeData[offset + (y * w) + x];
+                let norm = ((val - min) / range) * 255;
+                norm = Math.max(0, Math.min(norm, 255));
+                const p = (y * w + x) * 4;
+                // Preenche RGBA
+                imgDataAx.data[p] = norm; 
+                imgDataAx.data[p+1] = norm; 
+                imgDataAx.data[p+2] = norm; 
+                imgDataAx.data[p+3] = 255; // Alpha 100%
+            }
+        }
+        // Joga a imagem no canvas
+        ctxAx.putImageData(imgDataAx, 0, 0);
+
+        // --- DESENHOS VETORIAIS (Linhas e Curva) ---
+        
+        // 1. Curva Panorâmica
+        let pointsToDraw = (densePointsGlobal.length > 0 && !isDrawingCurve) ? densePointsGlobal : getSplinePoints(curvePoints, 5);
+        if (pointsToDraw.length > 0) {
+            ctxAx.strokeStyle = isCurveHovered ? '#ff0000' : '#e84393';
+            ctxAx.lineWidth = isCurveHovered ? 4 : 2;
+            ctxAx.beginPath();
+            ctxAx.moveTo(pointsToDraw[0].x, pointsToDraw[0].y);
+            for(let i = 1; i < pointsToDraw.length; i++) ctxAx.lineTo(pointsToDraw[i].x, pointsToDraw[i].y);
+            ctxAx.stroke();
+        }
+        
+        // 2. Linhas Indicadoras dos Cortes (Amarelas/Laranjas)
+        if (activeCrossIndices.length > 0 && densePointsGlobal.length > 1) {
+            const lineLen = 15;
+            ctxAx.font = "bold 10px Arial";
+            ctxAx.textAlign = "center";
+            ctxAx.textBaseline = "middle";
+
+            for(let i=0; i < activeCrossIndices.length; i++) {
+                const idx = activeCrossIndices[i];
+                if (idx >= densePointsGlobal.length - 1) continue;
+                
+                const pA = densePointsGlobal[idx];
+                const pB = densePointsGlobal[idx+1];
+                
+                // Vetor Normal
+                let dx = pB.x - pA.x; 
+                let dy = pB.y - pA.y;
+                const len = Math.sqrt(dx*dx + dy*dy) || 1;
+                dx /= len; dy /= len;
+                const nx = -dy; const ny = dx;
+                
+                ctxAx.beginPath();
+                const isHover = (i === hoveredCrossSectionIndex);
+                ctxAx.strokeStyle = isHover ? "#ffff00" : "rgba(243, 156, 18, 0.8)";
+                ctxAx.lineWidth = isHover ? 2 : 1;
+                
+                const x1 = pA.x - nx*lineLen;
+                const y1 = pA.y - ny*lineLen;
+                const x2 = pA.x + nx*lineLen;
+                const y2 = pA.y + ny*lineLen;
+
+                ctxAx.moveTo(x1, y1);
+                ctxAx.lineTo(x2, y2);
+                ctxAx.stroke();
+                
+                // Número do corte
+                if (isHover || i % 5 === 0) { // Mostra alguns números ou no hover
+                    ctxAx.fillStyle = isHover ? "#ffff00" : "#fbc531";
+                    ctxAx.fillText(i+1, x2 + nx*5, y2 + ny*5);
+                }
+            }
+        }
+    }
+
+    // ==========================================
+    // 2. DESENHAR SCOUT SAGITAL (Esquerda)
+    // ==========================================
+    const cSag = document.getElementById('canvasPanoSagittal');
+    if (cSag) {
+        const ctxSag = cSag.getContext('2d');
+        const sagW = volumeMeta.y;
+        const sagH = volumeMeta.z;
+        
+        cSag.width = sagW; 
+        cSag.height = sagH;
+        
+        const imgDataSag = ctxSag.createImageData(sagW, sagH);
+        const centerX_Vol = volumeMeta.x / 2;
+        const centerY_Vol = volumeMeta.y / 2;
+
+        // --- LOOP DE PIXELS SAGITAL ---
+        for (let cY = 0; cY < sagH; cY++) {
+            for (let cX = 0; cX < sagW; cX++) {
+                const visualZ = (sagH - 1) - cY;
+                const visualY_dist_center = cX - (sagW / 2);
+
+                const tiltedY = visualY_dist_center * cosTilt - (visualZ - zCenterIndex) * sinTilt;
+                const srcZ = zCenterIndex + visualY_dist_center * sinTilt + (visualZ - zCenterIndex) * cosTilt;
+
+                const srcX = centerX_Vol + (tiltedY * sinRot);
+                const srcY = centerY_Vol + (tiltedY * cosRot);
+
+                let val = -1000;
+                // Checa limites
+                if (srcX >= 0 && srcX < volumeMeta.x && srcY >= 0 && srcY < volumeMeta.y && srcZ >= 0 && srcZ < volumeMeta.z) {
+                    const fz = Math.floor(srcZ); const cz = Math.ceil(srcZ); const fracZ = srcZ - fz;
+                    if (fz >= 0 && cz < volumeMeta.z) {
+                        const offsetF = fz*w*h + Math.floor(srcY)*w + Math.floor(srcX);
+                        const offsetC = cz*w*h + Math.floor(srcY)*w + Math.floor(srcX);
+                        val = volumeData[offsetF]*(1-fracZ) + volumeData[offsetC]*fracZ;
+                    }
+                }
+                
+                let norm = ((val - min) / range) * 255;
+                norm = Math.max(0, Math.min(norm, 255));
+                const p = (cY * sagW + cX) * 4;
+                imgDataSag.data[p] = norm; imgDataSag.data[p+1] = norm; imgDataSag.data[p+2] = norm; imgDataSag.data[p+3] = 255;
+            }
+        }
+        ctxSag.putImageData(imgDataSag, 0, 0);
+        
+        // Linha amarela indicando o corte axial atual
+        ctxSag.strokeStyle = 'yellow'; 
+        ctxSag.lineWidth = 1; 
+        ctxSag.beginPath();
+        const canvasLineY = (sagH - 1) - zCenterIndex;
+        ctxSag.moveTo(0, canvasLineY); 
+        ctxSag.lineTo(sagW, canvasLineY); 
+        ctxSag.stroke();
+    }
+}
+
+function generatePanoramic() {
+    if (!volumeData || curvePoints.length < 2) return;
+    
+    const msg = document.getElementById('panoMsg');
+    msg.innerText = "Processando...";
+    msg.style.display = 'block';
+
+    densePointsGlobal = getSplinePoints(curvePoints, 1);
+    if (densePointsGlobal.length < 2) return;
+
+    const panoImageId = "panoramic:generated" + Date.now();
+    
+    cornerstone.loadImage(panoImageId).then(image => {
+        cornerstone.displayImage(panoElement, image);
+        cornerstone.fitToWindow(panoElement);
+        msg.style.display = 'none';
+    }).catch(err => {
+        console.error("Erro Pano:", err);
+        msg.innerText = "Erro ao gerar panorâmica.";
+    });
+}
+
+function updatePanoThickness(val) {
+    panoThicknessVal = parseInt(val);
+    document.getElementById('panoThickVal').innerText = val + " mm";
+    if (densePointsGlobal.length > 0) {
+        generatePanoramic();
+    }
+}
+
+cornerstone.registerImageLoader('panoramic', (imageId) => {
+    if(densePointsGlobal.length === 0) {
+        return { promise: Promise.reject("A curva para a panorâmica está vazia."), cancelFn: ()=>{} };
+    }
+
+    const width = densePointsGlobal.length;
+    const height = volumeMeta.z;
+    
+    const thick = panoThicknessVal;
+    const tiltDeg = parseInt(document.getElementById('panoTiltSlider').value) || 0;
+    const tanTilt = Math.tan(tiltDeg * Math.PI / 180);
+    const cy = volumeMeta.y / 2;
+
+    const getPanoPixels = () => {
+        const pixelData = new Int16Array(width * height);
+        
+        for (let x=0; x < width; x++) {
+            const idx = Math.min(x, densePointsGlobal.length - 2);
+            const pA = densePointsGlobal[idx];
+            const pB = densePointsGlobal[idx+1];
+            
+            let dx = pB.x - pA.x; 
+            let dy = pB.y - pA.y;
+            const len = Math.sqrt(dx*dx + dy*dy) || 1;
+            dx /= len; dy /= len;
+            const nx = -dy; const ny = dx;
+
+            for (let z=0; z < height; z++) {
+                let sum = 0; let count = 0;
+                const thickInPixels = thick / volumeMeta.pixelSpacing;
+                const startT = -Math.floor(thickInPixels / 2);
+                const endT = Math.ceil(thickInPixels / 2);
+                
+                for (let t = startT; t <= endT; t++) {
+                    const sx = pA.x + nx * t;
+                    const sy = pA.y + ny * t;
+                    
+                    if (sx >= 0 && sx < volumeMeta.x && sy >= 0 && sy < volumeMeta.y) {
+                        const baseVolZ = (volumeMeta.z - 1) - z;
+                        const zShift = (sy - cy) * tanTilt;
+                        const finalZ = baseVolZ + zShift;
+                        
+                        if (finalZ >= 0 && finalZ < volumeMeta.z) {
+                             const fz = Math.floor(finalZ); const cz = Math.ceil(finalZ);
+                             const fracZ = finalZ - fz;
+                             const offsetF = fz*volumeMeta.x*volumeMeta.y + Math.floor(sy)*volumeMeta.x + Math.floor(sx);
+                             const offsetC = cz*volumeMeta.x*volumeMeta.y + Math.floor(sy)*volumeMeta.x + Math.floor(sx);
+                             const val = volumeData[offsetF] * (1-fracZ) + volumeData[offsetC] * fracZ;
+                             sum += val; 
+                             count++;
+                        }
+                    }
+                }
+                pixelData[z * width + x] = (count > 0) ? (sum/count) : -1000;
+            }
+        }
+        return pixelData;
+    };
+
+    // A promessa agora resolve com o objeto de imagem CORRETO
+    const imagePromise = Promise.resolve({
+        imageId: imageId,
+        minPixelValue: volumeMeta.min,
+        maxPixelValue: volumeMeta.max,
+        slope: 1.0,
+        intercept: 0,
+        windowCenter: safeState.wc,
+        windowWidth: safeState.ww,
+        getPixelData: getPanoPixels,
+        rows: height,
+        columns: width,
+        // *** CORREÇÃO CRÍTICA ABAIXO ***
+        height: height, // Propriedade obrigatória
+        width: width,   // Propriedade obrigatória
+        // *******************************
+        color: false,
+        columnPixelSpacing: volumeMeta.pixelSpacing,
+        rowPixelSpacing: volumeMeta.sliceThickness,
+        sizeInBytes: width * height * 2
+    });
+
+    return {
+        promise: imagePromise,
+        cancelFn: () => {}
+    };
+});
+
+function drawPanoOverlay() {
+    if (!isPanoMode || !panoElement || !volumeData) return;
+    
+    let enabledEl;
+    try { enabledEl = cornerstone.getEnabledElement(panoElement); } catch (e) { return; }
+    if (!enabledEl || !enabledEl.image) return;
+
+    const overlay = document.getElementById('panoOverlay');
+    const width = enabledEl.canvas.width;
+    const height = enabledEl.canvas.height;
+    
+    if (overlay.width !== width || overlay.height !== height) {
+        overlay.width = width; overlay.height = height;
+    }
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0, 0, width, height);
+
+    if (!densePointsGlobal.length) return;
+
+    // Cálculos da ROI
+    const roiH_mm = crossSectionSize.h || 40;
+    const roiH_pixels = roiH_mm / volumeMeta.pixelSpacing;
+    if (!crossSectionCenterZ) crossSectionCenterZ = volumeMeta.z / 2;
+    const centerZ_inverted = (volumeMeta.z - 1) - crossSectionCenterZ;
+    const topPoint = cornerstone.pixelToCanvas(panoElement, {x: 0, y: centerZ_inverted - (roiH_pixels / 2)});
+    const bottomPoint = cornerstone.pixelToCanvas(panoElement, {x: 0, y: centerZ_inverted + (roiH_pixels / 2)});
+    const roiTopY = topPoint.y;
+    const roiH_Screen = bottomPoint.y - topPoint.y;
+
+    // Desenha ROI (Caixa Azul)
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = '#00FFFF'; 
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 5]); 
+    ctx.strokeRect(0, roiTopY, width, roiH_Screen);
+    ctx.setLineDash([]);
+    
+    // Desenha Linha Central
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(0, 255, 255, 0.5)';
+    ctx.moveTo(0, roiTopY + (roiH_Screen/2)); 
+    ctx.lineTo(width, roiTopY + (roiH_Screen/2)); 
+    ctx.stroke();
+
+    // Desenha Linhas Verticais e Números
+    if (activeCrossIndices.length > 0) {
+        ctx.font = "bold 12px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom"; // Alinha texto pela base
+
+        for (let i = 0; i < activeCrossIndices.length; i++) {
+            const idx = activeCrossIndices[i];
+            const pos = cornerstone.pixelToCanvas(panoElement, { x: idx, y: 0 });
+            const x = pos.x;
+
+            if (x >= 0 && x <= width) {
+                ctx.beginPath();
+                const isHover = (i === hoveredCrossSectionIndex);
+                
+                ctx.strokeStyle = isHover ? '#FFFF00' : 'rgba(255, 255, 255, 0.4)';
+                ctx.lineWidth = isHover ? 3 : 1;
+
+                // Linha Vertical
+                ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+
+                // --- MUDANÇA AQUI: Números na parte INFERIOR ---
+                const cutNum = i + 1;
+                // Desenha todos se for hover, ou pula um se estiver muito denso
+                if (isHover || i % 2 === 0) {
+                    // Fundo escuro para leitura
+                    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+                    // Posiciona o fundo lá embaixo
+                    ctx.fillRect(x - 10, height - 18, 20, 16);
+                    
+                    ctx.fillStyle = isHover ? '#FFFF00' : '#00FFFF';
+                    // Desenha o texto a 2px do fundo
+                    ctx.fillText(cutNum, x, height - 2);
+                }
+            }
+        }
+    }
+    ctx.restore();
+}
+
+
+function initCrossSections() {
+    if (densePointsGlobal.length === 0) {
+        alert("Por favor, desenhe a curva panorâmica no scout axial primeiro!");
+        return;
+    }
+
+    // Atualiza a opção "Nativa" no seletor de espessura com o valor real do voxel
+    const thickSelect = document.getElementById('crossThicknessSelect');
+    if (thickSelect) {
+        const nativeOpt = thickSelect.querySelector('option[value="native"]');
+        if (nativeOpt) {
+            const realVoxelSize = volumeMeta.pixelSpacing || 0.15;
+            nativeOpt.innerText = `Nativa (${realVoxelSize.toFixed(2)}mm)`;
+        }
+    }
+    
+    // Define o ponto inicial para a geração dos cortes como o meio da curva
+    if (crossSectionIndex === 0) {
+        crossSectionIndex = Math.floor(densePointsGlobal.length / 2);
+    }
+
+    // Chama a função principal de renderização
+    renderCrossSections();
+}
+
+function renderCrossSections() {
+    if (densePointsGlobal.length < 2) return;
+
+    const container = document.getElementById('crossSectionGridContainer');
+    container.innerHTML = '';
+    activeCrossIndices = [];
+
+    const voxelSize = volumeMeta.pixelSpacing;
+    const [w_mm, h_mm] = document.getElementById('crossSizeSelect').value.split('x').map(Number);
+    const imgWidth = Math.round(w_mm / voxelSize);
+    const imgHeight = Math.round(h_mm / voxelSize);
+
+    const centerZ = crossSectionCenterZ;
+    const cy = volumeMeta.y / 2;
+    const tiltDeg = parseInt(document.getElementById('panoTiltSlider').value) || 0;
+    const tanTilt = Math.tan(tiltDeg * Math.PI / 180);
+
+    const thickVal = document.getElementById('crossThicknessSelect').value;
+    let thicknessMM = (thickVal === "native") ? voxelSize : parseFloat(thickVal);
+    const voxelsToStack = Math.max(1, Math.round(thicknessMM / voxelSize));
+    const rangeK = Math.floor(voxelsToStack / 2);
+
+    const spacingMM = parseFloat(document.getElementById('crossSpacingSelect').value) || 1.0;
+    const stepPoints = Math.max(1, Math.round(spacingMM / voxelSize));
+    
+    let cutId = 0;
+
+    const getBilinearVoxel = (x, y, z) => {
+        const zInt = Math.round(z);
+        if (x<0||x>=volumeMeta.x||y<0||y>=volumeMeta.y||zInt<0||zInt>=volumeMeta.z) return -1000;
+        const x0=Math.floor(x),y0=Math.floor(y),x1=x0+1,y1=y0+1;
+        if (x1>=volumeMeta.x||y1>=volumeMeta.y) return volumeData[zInt*volumeMeta.x*volumeMeta.y+y0*volumeMeta.x+x0];
+        const dx=x-x0,dy=y-y0,offset=zInt*volumeMeta.x*volumeMeta.y;
+        const v00=volumeData[offset+y0*volumeMeta.x+x0],v10=volumeData[offset+y0*volumeMeta.x+x1],v01=volumeData[offset+y1*volumeMeta.x+x0],v11=volumeData[offset+y1*volumeMeta.x+x1];
+        return (1-dx)*(1-dy)*v00+dx*(1-dy)*v10+(1-dx)*dy*v01+dx*dy*v11;
+    };
+
+    for (let i = 0; i < densePointsGlobal.length; i += stepPoints) {
+        activeCrossIndices.push(i);
+        cutId++;
+
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'cross-section-item';
+        itemDiv.setAttribute('oncontextmenu', 'return false;'); 
+        container.appendChild(itemDiv);
+        cornerstone.enable(itemDiv);
+
+        const idx = Math.min(i, densePointsGlobal.length - 2);
+        const pA=densePointsGlobal[idx], pB=densePointsGlobal[idx+1];
+        let dx=pB.x-pA.x, dy=pB.y-pA.y;
+        const len=Math.sqrt(dx*dx+dy*dy)||1;
+        dx/=len; dy/=len; const nx=-dy, ny=dx;
+
+        const pixelData = new Int16Array(imgWidth * imgHeight);
+        for (let h=0;h<imgHeight;h++){const offsetH=h-(imgHeight/2);const baseVolZ=centerZ-offsetH;for (let w=0;w<imgWidth;w++){const offsetW=w-(imgWidth/2);const sx=pA.x+(nx*offsetW);const sy=pA.y+(ny*offsetW);const zShift=-(sy-cy)*tanTilt;const fz=baseVolZ+zShift;let sum=0;let count=0;for (let k=-rangeK;k<=rangeK;k++){const k_sx=sx+(dx*k);const k_sy=sy+(dy*k);const val=getBilinearVoxel(k_sx,k_sy,fz);if(val>-999){sum+=val;count++;}}pixelData[h*imgWidth+w]=(count>0)?(sum/count):-1000;}}
+
+        const image = {
+            imageId:`cut:${i}_${Date.now()}`, minPixelValue:volumeMeta.min, maxPixelValue:volumeMeta.max, slope:1.0, intercept:0,
+            windowCenter:safeState.wc, windowWidth:safeState.ww, getPixelData:()=>pixelData,
+            rows:imgHeight, columns:imgWidth, height:imgHeight, width:imgWidth, color:false,
+            columnPixelSpacing:voxelSize, rowPixelSpacing:voxelSize, sizeInBytes:pixelData.byteLength
+        };
+        
+        cornerstone.displayImage(itemDiv, image);
+        cornerstone.fitToWindow(itemDiv);
+        
+        (function(capturedIndexInArray, element) {
+            element.addEventListener('mouseenter', () => {
+                hoveredCrossSectionIndex = capturedIndexInArray;
+                element.style.borderColor = '#fbc531';
+                drawPanoOverlay();
+                updatePanoScouts();
+            });
+            element.addEventListener('mouseleave', () => {
+                hoveredCrossSectionIndex = -1;
+                element.style.borderColor = '#333';
+                drawPanoOverlay();
+                updatePanoScouts();
+            });
+        })(cutId - 1, itemDiv);
+
+        const label = document.createElement('div');
+        label.innerText = `#${cutId}`;
+        label.style.cssText = 'position:absolute; top:2px; left:2px; color:#fbc531; font-size:12px; font-weight:bold; text-shadow:1px 1px 0 #000; pointer-events:none;';
+        itemDiv.appendChild(label);
+    }
+
+    drawPanoOverlay();
+    updatePanoScouts();
+}
+
+// Configuração dos Eventos de Arrastar a ROI
+function setupPanoOverlayEvents() {
+    // Agora ouvimos o elemento da imagem, pois o overlay é "transparente" ao mouse
+    const targetElement = document.getElementById('panoViewer'); 
+    
+    let isDragging = false;
+    let startY = 0;
+    let startCenterZ = 0;
+
+    // Use 'mousedown' com capture para pegar o evento ANTES do Cornerstone Tools
+    targetElement.addEventListener('mousedown', function(e) {
+        if (!volumeData || !isPanoMode) return;
+
+        // Recalcula posição visual da ROI para saber se clicou nela
+        const roiH_mm = crossSectionSize.h || 40;
+        const roiH_pixels = roiH_mm / volumeMeta.pixelSpacing;
+        const centerZ_inverted = (volumeMeta.z - 1) - crossSectionCenterZ;
+        
+        // Pega coordenadas Y na tela
+        const topPt = cornerstone.pixelToCanvas(panoElement, {x:0, y: centerZ_inverted - (roiH_pixels/2)});
+        const bottomPt = cornerstone.pixelToCanvas(panoElement, {x:0, y: centerZ_inverted + (roiH_pixels/2)});
+        
+        // Pega Y do mouse relativo ao elemento
+        const rect = targetElement.getBoundingClientRect();
+        const mouseY = e.clientY - rect.top;
+        
+        // Se clicou perto das bordas ou dentro da ROI
+        if (mouseY >= topPt.y - 15 && mouseY <= bottomPt.y + 15) {
+            isDragging = true;
+            startY = mouseY;
+            startCenterZ = crossSectionCenterZ;
+            
+            // Cursor de movimento
+            targetElement.style.cursor = 'ns-resize';
+            
+            // CRUCIAL: Impede que a Régua/Pan ativem enquanto arrasta a ROI
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+        }
+    }, true); // true = Use Capture
+
+    window.addEventListener('mousemove', function(e) {
+        if (!isDragging) {
+            // Lógica de cursor (Hover) quando não está arrastando
+            if (!volumeData || !isPanoMode) return;
+            const roiH_mm = crossSectionSize.h || 40;
+            const roiH_pixels = roiH_mm / volumeMeta.pixelSpacing;
+            const centerZ_inverted = (volumeMeta.z - 1) - crossSectionCenterZ;
+            const topPt = cornerstone.pixelToCanvas(panoElement, {x:0, y: centerZ_inverted - (roiH_pixels/2)});
+            const bottomPt = cornerstone.pixelToCanvas(panoElement, {x:0, y: centerZ_inverted + (roiH_pixels/2)});
+            
+            const rect = targetElement.getBoundingClientRect();
+            const mouseY = e.clientY - rect.top;
+
+            if (mouseY >= topPt.y - 15 && mouseY <= bottomPt.y + 15) {
+                targetElement.style.cursor = 'ns-resize';
+            } else {
+                // Se não está sobre a ROI, deixa o cursor da ferramenta ativa (cruz, etc)
+                targetElement.style.cursor = ''; 
+            }
+            return;
+        }
+
+        // Lógica de Arrastar
+        const rect = targetElement.getBoundingClientRect();
+        const mouseY = e.clientY - rect.top;
+        const deltaY_Pixels = mouseY - startY;
+
+        const viewport = cornerstone.getViewport(panoElement);
+        const scale = viewport.scale;
+        
+        // Converte pixels de tela para voxels Z
+        const deltaZ = deltaY_Pixels / scale; 
+        
+        let newCenterZ = startCenterZ + deltaZ;
+
+        // Limites
+        if (newCenterZ < 10) newCenterZ = 10;
+        if (newCenterZ > volumeMeta.z - 10) newCenterZ = volumeMeta.z - 10;
+
+        crossSectionCenterZ = newCenterZ;
+        drawPanoOverlay();
+        
+        // Previne seleção de texto ou outros comportamentos
+        e.preventDefault();
+    });
+
+    window.addEventListener('mouseup', function(e) {
+        if (isDragging) {
+            isDragging = false;
+            targetElement.style.cursor = '';
+            renderCrossSections(); // Atualiza os cortes ao soltar
+        }
+    });
+}
+
+// CHAME ESSA FUNÇÃO UMA VEZ NA INICIALIZAÇÃO
+// Pode ser dentro do window.onload ou no final do script
+setupPanoOverlayEvents();
+
+// ==========================================
+// BLOQUEIO DO MENU DE CONTEXTO (GLOBAL)
+// ==========================================
+document.addEventListener('contextmenu', event => {
+    // Lista de IDs dos containers onde o botão direito deve ser o Brilho/Contraste
+    const viewerIds = ['dicomImage', 'panoViewer', 'crossSectionGridContainer', 'mprWorkstation'];
+    
+    // Se o clique foi dentro de algum visualizador ou em um item de corte
+    if (viewerIds.some(id => event.target.closest('#' + id)) || event.target.closest('.cross-section-item')) {
+        event.preventDefault(); // Impede o menu do navegador
+    }
+});
+</script>
+</body>
+</html>
